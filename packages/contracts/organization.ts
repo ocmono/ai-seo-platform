@@ -1,0 +1,16 @@
+export type OrganizationPolicy = {
+  seoEnabled: boolean;
+  aiEnabled: boolean;
+  allowSharedCredentials: boolean;
+  monthlyEngineLimit: number | null;
+};
+
+export type CredentialProvider = "Anthropic" | "OpenAI" | "PageSpeed";
+
+export type OrganizationSettings = {
+  region: RegionalPreferences;
+  policy: OrganizationPolicy;
+  monthlyUsed: number;
+  credentials: CredentialProvider[];
+};
+import type { RegionalPreferences } from "./regional";

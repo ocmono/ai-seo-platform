@@ -1,0 +1,1 @@
+{"mode":"shared-database","organizationTable":"workspaces","ownershipColumn":"workspace_id","organizationRoles":["Admin","Editor","Viewer"]}

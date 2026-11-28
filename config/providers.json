@@ -1,0 +1,4 @@
+{
+  "active": ["anthropic", "openai"],
+  "planned": ["gemini", "deepseek", "openrouter", "ollama"]
+}

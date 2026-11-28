@@ -1,0 +1,5 @@
+{
+  "active": ["clients", "projects", "tasks", "calendar", "reports", "integrations", "users"],
+  "preview": ["documents"],
+  "planned": ["seo", "content", "creative", "monitoring", "ads", "social", "reputation", "email", "publishing", "usage"]
+}

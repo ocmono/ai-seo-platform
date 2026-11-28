@@ -1,26 +1,33 @@
 {
-  "name": "ai-seo-platform",
+  "name": "ocmono-intelligence-multi-organization",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
-  },
-  "dependencies": {
-    "next": "16.4.6",
-    "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "dev": "node infra/env/run-next.mjs dev",
+    "build": "node infra/env/run-next.mjs build",
+    "start": "node infra/env/run-next.mjs start",
+    "lint": "eslint",
+    "test:tenancy": "tsx --tsconfig frontend/tsconfig.json --test tests/tenancy.test.ts",
+    "db:migrate": "node --env-file-if-exists=.env.local backend/app/migrations/migrate.mjs"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "dependencies": {
+    "countries-and-timezones": "^3.11.0",
+    "countries-list": "^3.4.1"
   }
 }
