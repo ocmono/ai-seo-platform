@@ -1,11 +1,12 @@
 import { countries } from "countries-list";
+import { currencies } from "countries-list/currencies";
 import { getAllTimezones, getTimezone, getTimezonesForCountry } from "countries-and-timezones";
 import currencyData from "./currency-codes.json";
 
 export type RegionalPreferences = { country: string | null; currency: string | null; timezone: string | null };
 export const emptyRegion: RegionalPreferences = { country: null, currency: null, timezone: null };
-// Share one code list across Node and browsers with different ICU versions.
-export const currencyCodes: readonly string[] = currencyData;
+// Retain previously accepted codes for organizations with existing settings.
+export const currencyCodes: readonly string[] = [...new Set([...Object.keys(currencies), ...currencyData])].sort();
 
 export function isCountry(code: string): code is keyof typeof countries {
   return code !== "XK" && Object.hasOwn(countries, code);

@@ -8,3 +8,32 @@ export type EngineSettings = {
 };
 
 export type EngineResult = { error: string; message?: string };
+
+export type PageAuditInput = {
+  url: string;
+  strategy: typeof seoStrategies[number];
+};
+
+export type SeoFinding = {
+  id: string;
+  title: string;
+  score: number;
+};
+
+export type PageAuditResult = {
+  score: number;
+  findings: SeoFinding[];
+};
+
+export type EngineFailure = {
+  code: "invalid_input" | "quota_exceeded" | "provider_error" | "invalid_response" | "unavailable";
+  message: string;
+};
+
+export type EngineOutcome<T> =
+  | { ok: true; result: T }
+  | { ok: false; error: EngineFailure };
+
+export type EngineCapabilities = {
+  "seo.audit.page": { input: PageAuditInput; result: PageAuditResult };
+};

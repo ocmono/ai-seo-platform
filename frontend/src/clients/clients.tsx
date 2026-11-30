@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { clientStatuses } from "@contracts/workspace";
 import { Badge, Empty, Filter, NewRecord, options, PageHeading, Table } from "@/components/records";
@@ -12,7 +13,10 @@ import { effectiveRegion } from "@contracts/regional";
 export function Clients() {
   const { clients, projects } = useWorkspace();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const status = clientStatuses.find((value) => value === searchParams.get("status")) ?? "";
+  const setStatus = (value: string) => router.replace(value ? `/clients?status=${encodeURIComponent(value)}` : "/clients", { scroll: false });
   const results = clients.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase()) && (!status || item.status === status));
   return <><PageHeading title="Clients" description="Manage the businesses your agency works with." action={<NewRecord kind="client" />} />
     <section className="panel"><div className="filters"><label className="filter-label">Search clients<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Client name" /></label>

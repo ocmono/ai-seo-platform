@@ -34,6 +34,8 @@ Admins send invitations from **Team**. The link expires after seven days and can
 
 ### Account email
 
+In local development, **Forgot password?** opens the new-password form directly. Generate a one-time code from the repository root with `npm run auth:reset-code -- you@example.com`, then paste it into that form. The code expires after 30 minutes. Hosted recovery still uses email.
+
 For local development, open [Mailpit](http://localhost:8025) to find verification, invitation, and password reset messages. Mailpit captures messages locally. Accounts created before email verification was added keep their roles and records. On the next visit, sign in and use **Resend verification email** to regain organization access.
 
 For local testing without email, set `SKIP_LOCAL_EMAIL_VERIFICATION=true` in `.env.local` and restart `npm run dev`. Direct sign-ups go to organization setup without sending a verification email. Invitations and platform administration still require verified email, and production ignores this setting.

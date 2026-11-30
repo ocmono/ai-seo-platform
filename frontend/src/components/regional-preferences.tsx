@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { countries } from "countries-list";
+import { countries, getEmojiFlag, type TCurrencyCode } from "countries-list";
+import { currencies } from "countries-list/currencies";
 import { canonicalTimezone, currencyCodes, emptyRegion, isCountry, regionalDefaults, supportedTimezones, timezoneCountries, type RegionalPreferences } from "@contracts/regional";
 
 type Option = { code: string; label: string };
@@ -9,13 +10,14 @@ const displayCountry = new Intl.DisplayNames(["en"], { type: "region" });
 const displayCurrency = new Intl.DisplayNames(["en"], { type: "currency" });
 
 const countryOptions = Object.keys(countries).filter(isCountry).map((code) => ({
-  code, label: `${String.fromCodePoint(...Array.from(code, (letter) => letter.charCodeAt(0) + 127397))} ${displayCountry.of(code)}`,
-})).sort((a, b) => displayCountry.of(a.code)!.localeCompare(displayCountry.of(b.code)!));
+  code, label: `${getEmojiFlag(code)} ${countries[code].name}`,
+})).sort((a, b) => countries[a.code].name.localeCompare(countries[b.code].name, "en"));
 
 const currencyOptions = currencyCodes.map((code) => {
-  const symbol = new Intl.NumberFormat("en", { style: "currency", currency: code, currencyDisplay: "narrowSymbol" })
-    .formatToParts(0).find((part) => part.type === "currency")?.value;
-  return { code, label: `${code} — ${displayCurrency.of(code)}${symbol && symbol !== code ? ` (${symbol})` : ""}` };
+  const currency = currencies[code as TCurrencyCode];
+  const name = currency?.name ?? displayCurrency.of(code);
+  const symbol = currency?.symbol;
+  return { code, label: `${code} — ${name}${symbol && symbol !== code ? ` (${symbol})` : ""}` };
 });
 
 const timezoneOptions = supportedTimezones().flatMap((code) => {
@@ -41,10 +43,30 @@ function browserDefaults() {
 
 const subscribe = () => () => {};
 
-function SearchableField({ name, title, options, selected, required, onSelect, hint }: {
-  name: string; title: string; options: Option[]; selected: string | null; required: boolean;
-  onSelect: (code: string | null) => void; hint?: string;
-}) {
+type FieldProps = {
+  name: string;
+  title: string;
+  options: Option[];
+  selected: string | null;
+  required: boolean;
+  onSelect: (code: string | null) => void;
+  hint?: string;
+};
+
+function DropdownField({ name, title, options, selected, required, onSelect, hint }: FieldProps) {
+  const hintId = useId();
+  return <label>{title}
+    <select name={name} value={selected ?? ""} required={required}
+      aria-describedby={hint ? hintId : undefined}
+      onChange={(event) => onSelect(event.currentTarget.value || null)}>
+      <option value="" disabled={required}>{required ? "Select " + title.toLowerCase() : "Inherit organization setting"}</option>
+      {options.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
+    </select>
+    {hint && <small id={hintId} className="auth-hint">{hint}</small>}
+  </label>;
+}
+
+function SearchableField({ name, title, options, selected, required, onSelect, hint }: FieldProps) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<{ base: string | null; text: string }>();
@@ -90,11 +112,11 @@ export function RegionalFields({ initial, suggest = false, required = true }: {
 
   return <fieldset className="stack-form regional-fields">
     <legend>Regional preferences</legend>
-    <SearchableField name="country" title="Country" options={countryOptions}
+    <DropdownField name="country" title="Country" options={countryOptions}
       selected={preferences.country} required={required} onSelect={(country) => setEdited(
         required && country ? regionalDefaults(country) : { ...preferences, country }
       )} />
-    <SearchableField key={"currency:" + preferences.country} name="currency" title="Default currency" options={currencyOptions}
+    <DropdownField name="currency" title="Default currency" options={currencyOptions}
       selected={preferences.currency} required={required} onSelect={(currency) => setEdited({ ...preferences, currency })}
       hint={required ? "Used as the default for budgets and financial reporting." : undefined} />
     <SearchableField key={"timezone:" + preferences.country} name="timezone" title="Time zone" options={timezoneOptions}

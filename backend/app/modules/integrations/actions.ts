@@ -1,14 +1,76 @@
 import { refresh } from "next/cache";
 import type { RowDataPacket } from "mysql2/promise";
-import { aiProviders, seoStrategies, type EngineResult, type EngineSettings } from "@contracts/engines";
-import { seoEngines } from "@api/gateways/engines";
-import { verifyModel } from "@api/gateways/ai_providers";
+import { aiProviders, seoStrategies, type EngineResult, type EngineSettings, type PageAuditResult } from "@contracts/engines";
+import { runEngine, validatePageAuditInput } from "@api/gateways/engines";
+import { listModels, verifyModel, verifyProviderKey } from "@api/gateways/ai_providers";
 import { requireUser } from "@api/identity/authentication/session";
 import { transaction } from "@api/core/database/pool";
 import { actionError, choice, field, InputError, recordId, text } from "@api/shared/validators/input";
 import { resolveOrganization } from "@api/tenancy/permissions";
 import { lockPolicy, reserveEngineRequest } from "@api/tenancy/policies";
 import { getCredential } from "@api/gateways/credentials";
+import { encryptCredential } from "@api/gateways/credentials";
+
+export async function availableModels(form: FormData): Promise<{ error: string; models: string[] }> {
+  try {
+    const user = await requireUser();
+    const workspace = recordId(form, "workspace");
+    const provider = choice(form, "provider", aiProviders);
+    const key = await transaction(async (connection) => {
+      const context = await resolveOrganization(connection, user.id, workspace, "admin");
+      const policy = await lockPolicy(connection, context.organizationId);
+      if (!policy.aiEnabled) throw new InputError("AI is disabled in Organization settings.");
+      const credential = await getCredential(connection, workspace, provider, policy.allowSharedCredentials);
+      if (!credential) throw new InputError("Save an API key for this provider first.");
+      await reserveEngineRequest(connection, context, policy);
+      return credential;
+    });
+    return { error: "", models: await listModels(provider, key) };
+  } catch (error) {
+    return { ...actionError(error), models: [] };
+  }
+}
+
+export async function configureIntegration(form: FormData): Promise<EngineResult> {
+  try {
+    const user = await requireUser();
+    const workspace = recordId(form, "workspace");
+    const provider = choice(form, "provider", aiProviders);
+    const operation = choice(form, "operation", ["test", "save", "clear"] as const);
+    let verification: EngineResult | undefined;
+    if (operation === "test") {
+      const key = await transaction(async (connection) => {
+        const context = await resolveOrganization(connection, user.id, workspace, "admin");
+        const policy = await lockPolicy(connection, context.organizationId);
+        if (!policy.aiEnabled) throw new InputError("AI is disabled in Organization settings.");
+        const credential = await getCredential(connection, workspace, provider, policy.allowSharedCredentials);
+        if (!credential) throw new InputError(`No ${provider} API key is configured for this organization.`);
+        await reserveEngineRequest(connection, context, policy);
+        return credential;
+      });
+      verification = await verifyProviderKey(provider, key);
+    }
+    await transaction(async (connection) => {
+      const context = await resolveOrganization(connection, user.id, workspace, "admin");
+      await lockPolicy(connection, context.organizationId);
+      if (operation === "clear") {
+        await connection.execute("DELETE FROM organization_credentials WHERE workspace_id = ? AND provider = ?", [workspace, provider]);
+      } else if (operation === "save") {
+        const key = text(form, "key", "API key", 1000);
+        if (!/^[\x21-\x7e]+$/.test(key)) throw new InputError("Enter an API key without spaces or line breaks.");
+        const secret = encryptCredential(workspace, provider, key);
+        await connection.execute(`INSERT INTO organization_credentials (workspace_id, provider, secret) VALUES (?, ?, ?)
+          ON DUPLICATE KEY UPDATE secret = VALUES(secret)`, [workspace, provider, secret]);
+      } else if (field(form, "operation") !== "test") {
+        throw new InputError("Choose an integration operation.");
+      }
+    });
+    refresh();
+    return verification ?? { error: "", message: operation === "clear" ? "Provider key removed." : "Provider key saved." };
+  } catch (error) {
+    return actionError(error);
+  }
+}
 
 export async function saveEngine(form: FormData): Promise<EngineResult> {
   try {
@@ -45,7 +107,7 @@ export async function testEngine(form: FormData): Promise<EngineResult> {
     const workspace = recordId(form, "workspace");
     const kind = choice(form, "kind", ["ai", "seo"] as const);
     const run = await transaction(async (connection) => {
-      const context = await resolveOrganization(connection, user.id, workspace, "admin");
+      const context = await resolveOrganization(connection, user.id, workspace, kind === "ai" ? "admin" : "write");
       const policy = await lockPolicy(connection, context.organizationId);
       if (!(kind === "ai" ? policy.aiEnabled : policy.seoEnabled)) {
         throw new InputError("This engine is disabled by your organization policy.");
@@ -60,23 +122,58 @@ export async function testEngine(form: FormData): Promise<EngineResult> {
         await reserveEngineRequest(connection, context, policy);
         return { kind, provider: settings.ai_provider, model: settings.ai_model, key };
       }
-      if (!settings?.seo_strategy) throw new InputError("Save an SEO strategy first.");
       const [projects] = await connection.execute<(RowDataPacket & { url: string })[]>(
         "SELECT url FROM projects WHERE workspace_id = ? AND id = ?", [workspace, recordId(form, "project")]);
       const projectUrl = projects[0]?.url;
-      if (!projectUrl) throw new InputError("Choose a project with a public website URL.");
+      const strategy = field(form, "strategy") ? choice(form, "strategy", seoStrategies) : settings?.seo_strategy ?? "mobile";
+      const input = { url: projectUrl ?? "", strategy };
+      const error = validatePageAuditInput(input);
+      if (error) throw new InputError(error.message);
       const key = await getCredential(connection, workspace, "PageSpeed", policy.allowSharedCredentials);
       await reserveEngineRequest(connection, context, policy);
-      return { kind, strategy: settings.seo_strategy, projectUrl, key };
+      return { kind, input, key };
     });
 
-    return run.kind === "ai"
-      ? await verifyModel(run.provider, run.model, run.key)
-      : await seoEngines.pagespeed(run.projectUrl, run.strategy, run.key);
+    if (run.kind === "ai") return await verifyModel(run.provider, run.model, run.key);
+    const audit = await runEngine("seo.audit.page", run.input, run.key);
+    return audit.ok
+      ? { error: "", message: `Lighthouse SEO category score (${run.input.strategy}) · ${audit.result.score}/100` }
+      : { error: audit.error.message };
   } catch (error) {
     if (error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError")) {
       return { error: "Could not reach the engine. Try again." };
     }
     return actionError(error);
+  }
+}
+
+export async function runSeoAudit(form: FormData): Promise<EngineResult & { audit?: PageAuditResult; projectName?: string; strategy?: string }> {
+  try {
+    const user = await requireUser();
+    const workspace = recordId(form, "workspace");
+    const run = await transaction(async (connection) => {
+      const context = await resolveOrganization(connection, user.id, workspace, "write");
+      const policy = await lockPolicy(connection, context.organizationId);
+      if (!policy.seoEnabled) throw new InputError("SEO is disabled in Organization settings.");
+      const [rows] = await connection.execute<(RowDataPacket & { name: string; url: string })[]>(
+        "SELECT name, url FROM projects WHERE workspace_id = ? AND id = ?", [workspace, recordId(form, "project")]);
+      const project = rows[0];
+      const strategy = choice(form, "strategy", seoStrategies);
+      const input = { url: project?.url ?? "", strategy };
+      const error = validatePageAuditInput(input);
+      if (error) throw new InputError(error.message);
+      const key = await getCredential(connection, workspace, "PageSpeed", policy.allowSharedCredentials);
+      await reserveEngineRequest(connection, context, policy);
+      return { input, key, projectName: project.name };
+    });
+    const outcome = await runEngine("seo.audit.page", run.input, run.key);
+    return outcome.ok
+      ? { error: "", message: "", audit: outcome.result, projectName: run.projectName, strategy: run.input.strategy }
+      : { error: outcome.error.message };
+  } catch (error) {
+    if (error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError")) {
+      return { error: "Could not reach the engine. Try again." };
+    }
+    return { ...actionError(error) };
   }
 }

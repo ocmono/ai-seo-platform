@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { clientStatuses, priorities, projectStatuses, taskStatuses, type Task } from "@contracts/workspace";
+import { clientStatuses, priorities, projectStatuses, taskCategories, taskStatuses, type Project, type Task, type TaskCategory } from "@contracts/workspace";
 import { saveRecord } from "@/app/(workspace)/actions";
 import { useWorkspace } from "@/lib/organization-context";
 
@@ -28,7 +28,9 @@ function Select({ name, label, options, initial, required }: {
 export const options = (values: readonly string[]) => values.map((value) => ({ value, label: value }));
 type Kind = "client" | "project" | "task";
 
-export function RecordForm({ kind, clientId, projectId, task, close }: { kind: Kind; clientId?: string; projectId?: string; task?: Task; close: () => void }) {
+export function RecordForm({ kind, clientId, projectId, project, task, category, due, close }: {
+  kind: Kind; clientId?: string; projectId?: string; project?: Project; task?: Task; category?: TaskCategory; due?: string; close: () => void;
+}) {
   const data = useWorkspace();
   const [error, setError] = useState("");
 
@@ -39,7 +41,8 @@ export function RecordForm({ kind, clientId, projectId, task, close }: { kind: K
     const form = new FormData(event.currentTarget);
     form.set("workspace", data.active.id);
     form.set("kind", kind);
-    if (task) form.set("id", task.id);
+    const existing = task ?? project;
+    if (existing) form.set("id", existing.id);
     setPending(true);
     setError("");
     try {
@@ -56,36 +59,39 @@ export function RecordForm({ kind, clientId, projectId, task, close }: { kind: K
   return <dialog className="dialog" ref={(element) => { if (element && !element.open) element.showModal(); }}
     aria-labelledby="record-heading" onCancel={(event) => { event.preventDefault(); if (!pending) close(); }}>
     <form onSubmit={submit}>
-      <h2 id="record-heading">{task ? "Edit task" : `New ${kind}`}</h2>
-      <label>{kind === "task" ? "Title" : "Name"}<input name="name" required maxLength={120} defaultValue={task?.title} /></label>
-      {kind === "project" && <Select name="client" label="Client" initial={clientId ?? ""} required
+      <h2 id="record-heading">{task || project ? `Edit ${kind}` : category === "Meeting" ? "Add event" : category === "Content" ? "Create content plan" : `New ${kind}`}</h2>
+      <label>{kind === "task" ? "Title" : "Name"}<input name="name" required maxLength={120} defaultValue={task?.title ?? project?.name} /></label>
+      {kind === "project" && <Select name="client" label="Client" initial={project?.clientId ?? clientId ?? ""} required
         options={[{ value: "", label: "Select a client" }, ...data.clients.filter((item) => !clientId || item.id === clientId).map((item) => ({ value: item.id, label: item.name }))]} />}
       {kind === "task" && <Select name="project" label="Project" initial={projectId ?? task?.projectId ?? ""} required
         options={[{ value: "", label: "Select a project" }, ...data.projects.filter((item) => !projectId || item.id === projectId).map((item) => ({
           value: item.id, label: `${item.name} · ${data.clients.find((client) => client.id === item.clientId)?.name ?? ""}`,
         }))]} />}
-      {kind !== "task" && <label>{kind === "client" ? "Website" : "Target URL"}<input name="url" type="url" maxLength={2048} placeholder="https://example.com" /></label>}
+      {kind !== "task" && <label>{kind === "client" ? "Website" : "Target URL"}<input name="url" type="url" maxLength={2048} placeholder="https://example.com" defaultValue={project?.url} /></label>}
       {kind === "task" && <>
         <label>Description<textarea name="description" maxLength={4000} rows={3} defaultValue={task?.description} /></label>
         <div className="form-grid">
           <Select name="assignee" label="Assignee" initial={task?.assigneeId} options={[{value:"", label:"Unassigned"}, ...data.members.map((member) => ({ value: member.id, label: member.name }))]} />
-          <label>Due date<input name="due" type="date" defaultValue={task?.due} /></label>
+          <label>Due date<input name="due" type="date" defaultValue={task?.due ?? due} required={Boolean(due)} /></label>
+          <Select name="category" label="Type" options={options(taskCategories)} initial={task?.category ?? category} />
           <Select name="priority" label="Priority" options={options(priorities)} initial={task?.priority ?? "Medium"} />
           <Select name="status" label="Status" options={options(taskStatuses)} initial={task?.status} />
         </div>
       </>}
-      {kind !== "task" && <Select name="status" label="Status" options={options(kind === "client" ? clientStatuses : projectStatuses)} />}
+      {kind !== "task" && <Select name="status" label="Status" options={options(kind === "client" ? clientStatuses : projectStatuses)} initial={project?.status} />}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="dialog-actions"><button className="button secondary" type="button" disabled={pending} onClick={close}>Cancel</button><button className="button" type="submit" disabled={pending}>{pending ? "Saving…" : task ? "Save changes" : `Create ${kind}`}</button></div>
+      <div className="dialog-actions"><button className="button secondary" type="button" disabled={pending} onClick={close}>Cancel</button><button className="button" type="submit" disabled={pending}>{pending ? "Saving…" : task || project ? "Save changes" : category === "Meeting" ? "Add event" : category === "Content" ? "Create content plan" : `Create ${kind}`}</button></div>
     </form>
   </dialog>;
 }
 
-export function NewRecord({ kind, clientId, projectId }: { kind: Kind; clientId?: string; projectId?: string }) {
+export function NewRecord({ kind, clientId, projectId, label, className = "button" }: {
+  kind: Kind; clientId?: string; projectId?: string; label?: string; className?: string;
+}) {
   const [open, setOpen] = useState(false);
   const { active } = useWorkspace();
   if (active.role === "Viewer") return null;
-  return <><button className="button" onClick={() => setOpen(true)}><span aria-hidden="true">＋</span> New {kind}</button>
+  return <><button className={className} onClick={() => setOpen(true)}><span aria-hidden="true">＋</span> {label ?? `New ${kind}`}</button>
     {open && <RecordForm kind={kind} clientId={clientId} projectId={projectId} close={() => setOpen(false)} />}</>;
 }
 

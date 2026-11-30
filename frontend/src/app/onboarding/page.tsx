@@ -5,6 +5,7 @@ import { currentUser, pendingInvitation, skipLocalEmailVerification } from "@api
 import { database } from "@api/core/database/pool";
 import type { RowDataPacket } from "mysql2/promise";
 import { AccountStep } from "@/components/account-step";
+import { isPlatformAdmin } from "@api/platform/organizations/directory";
 
 async function Onboarding({ searchParams }: PageProps<"/onboarding">) {
   const query = await searchParams;
@@ -14,6 +15,7 @@ async function Onboarding({ searchParams }: PageProps<"/onboarding">) {
   const invite = !additional && await pendingInvitation();
   if (!user.emailVerified && (invite || !skipLocalEmailVerification())) redirect("/verify-email");
   if (invite) redirect("/accept-invitation");
+  if (!additional && query.workspace !== "1" && await isPlatformAdmin(user.id)) redirect("/platform/dashboard");
   if (!additional) {
     const [workspaces] = await database().execute<(RowDataPacket & { id: string; name: string })[]>(
       "SELECT w.id, w.name FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.user_id = ? ORDER BY w.name, w.id", [user.id]);

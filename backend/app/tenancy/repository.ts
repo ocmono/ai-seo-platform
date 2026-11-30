@@ -22,7 +22,7 @@ export async function loadWorkspace(userId: string) {
       "SELECT id, client_id AS clientId, name, url, status FROM projects WHERE workspace_id = ? ORDER BY name, id", [active.id]);
     const [tasks] = await connection.execute<(RowDataPacket & Task)[]>(
       `SELECT t.id, t.project_id AS projectId, t.title, t.description, COALESCE(t.assignee_id, '') AS assigneeId,
-      COALESCE(u.name, '') AS assignee, COALESCE(DATE_FORMAT(t.due, '%Y-%m-%d'), '') AS due, t.priority, t.status
+      COALESCE(u.name, '') AS assignee, COALESCE(DATE_FORMAT(t.due, '%Y-%m-%d'), '') AS due, t.priority, t.status, t.category
       FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id WHERE t.workspace_id = ? ORDER BY t.title, t.id`, [active.id]);
     const [members] = await connection.execute<(RowDataPacket & Member)[]>(
       `SELECT u.id, u.name, u.email, m.role FROM members m JOIN users u ON u.id = m.user_id

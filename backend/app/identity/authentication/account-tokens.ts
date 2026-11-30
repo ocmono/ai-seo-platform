@@ -13,7 +13,7 @@ export function newToken() {
   return randomBytes(32).toString("base64url");
 }
 
-export async function sendUserToken(user: { id: string; email: string }, purpose: "verify" | "reset") {
+export async function issueUserToken(userId: string, purpose: "verify" | "reset") {
   const token = newToken();
   const hash = tokenHash(token);
   const duration = purpose === "verify" ? 1440 : 30;
@@ -21,7 +21,12 @@ export async function sendUserToken(user: { id: string; email: string }, purpose
     `INSERT INTO account_tokens (user_id, purpose, token_hash, expires_at)
      VALUES (?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))
      ON DUPLICATE KEY UPDATE token_hash = ?, expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE)`,
-    [user.id, purpose, hash, duration, hash, duration]);
+    [userId, purpose, hash, duration, hash, duration]);
+  return token;
+}
+
+export async function sendUserToken(user: { id: string; email: string }, purpose: "verify" | "reset") {
+  const token = await issueUserToken(user.id, purpose);
   await sendAccountLink(user.email, purpose === "verify" ? "Verify your Orbit Marketing email" : "Reset your Orbit Marketing password",
     purpose === "verify" ? "/verify-email" : "/reset-password", token);
 }

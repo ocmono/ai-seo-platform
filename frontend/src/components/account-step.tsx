@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { completeAccountStep } from "@/app/account-actions";
-import { RegionalFields } from "@/components/regional-preferences";
+import { OrganizationFields } from "@/organizations/organization-fields";
+import { PasswordField } from "./password-field";
 import "./sign-in.css";
 
-type Mode = "verify" | "resend" | "forgot" | "reset" | "invite" | "onboarding" | "select";
+type Mode = "verify" | "resend" | "reset" | "invite" | "onboarding" | "select";
 const titles: Record<Mode, string> = {
   verify: "Verify your email",
   resend: "Check your email",
-  forgot: "Forgot password",
   reset: "Reset your password",
   invite: "Accept organization invitation",
   onboarding: "Set up your organization",
@@ -19,7 +19,6 @@ const titles: Record<Mode, string> = {
 const buttons: Record<Mode, string> = {
   verify: "Verify email",
   resend: "Resend verification email",
-  forgot: "Send reset link",
   reset: "Save new password",
   invite: "Accept invitation",
   onboarding: "Create organization",
@@ -62,34 +61,24 @@ export function AccountStep({ mode, token = "", additional = false, notice, orga
       {notice && <p role="status">{notice}</p>}
       <form className="auth-form" method="post" onSubmit={submit}>
         {mode !== "onboarding" && token && <input type="hidden" name="token" value={token} />}
-        {mode === "forgot" && <label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>}
         {mode === "reset" && <>
-          <label>New password<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
-          <label>Confirm password<input name="confirm" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
+          {!token && <label>Local recovery code<input name="token" autoComplete="off" spellCheck={false}
+            pattern="[A-Za-z0-9_\x2D]{43}" maxLength={43} required /></label>}
+          <PasswordField label="New password" name="password" autoComplete="new-password" minLength={12} maxLength={128} required />
+          <PasswordField label="Confirm password" name="confirm" autoComplete="new-password" minLength={12} maxLength={128} required />
         </>}
         {mode === "select" && <label>Organization<select name="workspace" defaultValue="" required>
           <option value="">Select an organization</option>
           {organizations.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select></label>}
-        {mode === "onboarding" && <>
-          <input type="hidden" name="request" value={token} />
-          <input type="hidden" name="additional" value={String(additional)} />
-          <label>Organization name<input name="name" autoComplete="organization" maxLength={120} required /></label>
-          <label>Organization type<select name="type" defaultValue="" required>
-            <option value="">Select an organization type</option>
-            {["Marketing agency", "Business / Brand", "Freelancer", "Enterprise"].map((type) => <option key={type}>{type}</option>)}
-          </select></label>
-          <label>Website (optional)<input name="url" type="url" autoComplete="url" placeholder="https://example.com" /></label>
-          <RegionalFields suggest />
-          <p>You can adjust these preferences later in Organization settings.</p>
-        </>}
+        {mode === "onboarding" && <OrganizationFields requestId={token} additional={additional} />}
         {result.error && <p className="error" role="alert">{result.error}</p>}
         {result.message && <p role="status">{result.message}</p>}
         <button className="button" disabled={pending}>{pending ? "Please wait…" : buttons[mode]}</button>
         {mode === "invite" && <button className="button secondary" name="mode" value="dismiss" disabled={pending}>Continue without this invitation</button>}
       </form>
-      <div className="auth-footer"><Link href={mode === "reset" ? "/forgot-password" : mode === "onboarding" && additional ? "/dashboard" : "/sign-in"}>
-        {mode === "reset" ? "Request another reset link" : mode === "onboarding" && additional ? "Back to dashboard" : "Back to sign in"}
+      <div className="auth-footer"><Link href={mode === "reset" && token ? "/sign-in?recover=1" : mode === "onboarding" && additional ? "/dashboard" : "/sign-in"}>
+        {mode === "reset" && token ? "Request another reset link" : mode === "onboarding" && additional ? "Back to dashboard" : "Back to sign in"}
       </Link></div>
     </section>
   </main>;

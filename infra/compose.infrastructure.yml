@@ -18,7 +18,12 @@ services:
       - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
-      - ../backend/app/migrations/schema.sql:/docker-entrypoint-initdb.d/01-orbit.sql:ro
+      - type: bind
+        source: ../backend/app/migrations/schema.sql
+        target: /docker-entrypoint-initdb.d/01-orbit.sql
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD-SHELL", "mysql --protocol=TCP -h127.0.0.1 -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" \"$$MYSQL_DATABASE\" -e 'SELECT 1 FROM members LIMIT 1'"]
       interval: 3s

@@ -26,6 +26,7 @@ try {
     ["clients", "country", "CHAR(2) NULL"],
     ["clients", "currency", "CHAR(3) NULL"],
     ["clients", "timezone", "VARCHAR(80) NULL"],
+    ["tasks", "category", "VARCHAR(20) NOT NULL DEFAULT 'Task'"],
   ];
   for (const [table, column, definition] of columns) {
     const [found] = await connection.execute(

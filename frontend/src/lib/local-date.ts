@@ -3,8 +3,15 @@
 import { useSyncExternalStore } from "react";
 import { dateKey } from "@contracts/workspace";
 
-const subscribeToDate = () => () => {};
+function subscribeToDate(check: () => void) {
+  const timer = window.setInterval(check, 30_000);
+  window.addEventListener("focus", check);
+  return () => {
+    window.clearInterval(timer);
+    window.removeEventListener("focus", check);
+  };
+}
 
-export function useLocalDate() {
-  return useSyncExternalStore(subscribeToDate, () => dateKey(new Date()), () => "");
+export function useLocalDate(timezone?: string | null) {
+  return useSyncExternalStore(subscribeToDate, () => dateKey(new Date(), timezone), () => "");
 }

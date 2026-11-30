@@ -133,6 +133,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   due DATE NULL,
   priority ENUM('Low', 'Medium', 'High') NOT NULL,
   status ENUM('To do', 'In progress', 'In review', 'Done') NOT NULL,
+  category VARCHAR(20) NOT NULL DEFAULT 'Task',
   PRIMARY KEY (workspace_id, id),
   FOREIGN KEY (workspace_id, project_id) REFERENCES projects(workspace_id, id),
   FOREIGN KEY (workspace_id, assignee_id) REFERENCES members(workspace_id, user_id)
