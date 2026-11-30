@@ -1,4 +1,4 @@
-# Ocmono Intelligence Multi-Organization
+# Ocmono Intelligence Marketing Platform
 
 Orbit Marketing is the workspace application for managing clients, projects, tasks, and integration settings.
 
