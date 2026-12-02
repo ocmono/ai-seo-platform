@@ -87,6 +87,9 @@
 .mkt-card-art svg { width: 28px; height: 28px; }
 .mkt-card > div:last-child { display: grid; gap: 4px; padding: 10px 12px 12px; }
 .mkt-insights svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.seo-recommendations { display: grid; gap: 8px; margin-top: 14px; }
+.seo-recommendations article { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.mkt-panel[aria-labelledby="claude-analysis-title"] form { display: grid; gap: 8px; justify-items: start; margin-block: 8px; }
 .seo-audit-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .seo-audit-result h3 { margin: 8px 0 3px; font-size: 16px; }
 .seo-audit-result p { margin: 0; color: var(--muted); }

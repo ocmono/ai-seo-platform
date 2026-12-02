@@ -1,6 +1,9 @@
+import { wakeAuditWorker } from "@api/modules/integrations/audit-queue";
+import { requireProjectModule } from "@api/tenancy/workspace-scope";
+import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import type { RowDataPacket } from "mysql2/promise";
-import { aiProviders, seoStrategies, type EngineResult, type EngineSettings, type PageAuditResult } from "@contracts/engines";
+import { aiProviders, seoStrategies, type EngineResult, type EngineSettings } from "@contracts/engines";
 import { runEngine, validatePageAuditInput } from "@api/gateways/engines";
 import { listModels, verifyModel, verifyProviderKey } from "@api/gateways/ai_providers";
 import { requireUser } from "@api/identity/authentication/session";
@@ -122,8 +125,10 @@ export async function testEngine(form: FormData): Promise<EngineResult> {
         await reserveEngineRequest(connection, context, policy);
         return { kind, provider: settings.ai_provider, model: settings.ai_model, key };
       }
+      const projectId = recordId(form, "project");
+      await requireProjectModule(connection, workspace, projectId, "seo", user.id);
       const [projects] = await connection.execute<(RowDataPacket & { url: string })[]>(
-        "SELECT url FROM projects WHERE workspace_id = ? AND id = ?", [workspace, recordId(form, "project")]);
+        "SELECT url FROM projects WHERE workspace_id = ? AND id = ?", [workspace, projectId]);
       const projectUrl = projects[0]?.url;
       const strategy = field(form, "strategy") ? choice(form, "strategy", seoStrategies) : settings?.seo_strategy ?? "mobile";
       const input = { url: projectUrl ?? "", strategy };
@@ -147,33 +152,37 @@ export async function testEngine(form: FormData): Promise<EngineResult> {
   }
 }
 
-export async function runSeoAudit(form: FormData): Promise<EngineResult & { audit?: PageAuditResult; projectName?: string; strategy?: string }> {
+export async function runSeoAudit(form: FormData): Promise<EngineResult> {
   try {
     const user = await requireUser();
     const workspace = recordId(form, "workspace");
-    const run = await transaction(async (connection) => {
-      const context = await resolveOrganization(connection, user.id, workspace, "write");
-      const policy = await lockPolicy(connection, context.organizationId);
+    const projectId = recordId(form, "project");
+    const strategy = choice(form, "strategy", seoStrategies);
+    const queued = await transaction(async (connection) => {
+      await resolveOrganization(connection, user.id, workspace, "write");
+      await requireProjectModule(connection, workspace, projectId, "seo", user.id);
+      const policy = await lockPolicy(connection, workspace);
       if (!policy.seoEnabled) throw new InputError("SEO is disabled in Organization settings.");
-      const [rows] = await connection.execute<(RowDataPacket & { name: string; url: string })[]>(
-        "SELECT name, url FROM projects WHERE workspace_id = ? AND id = ?", [workspace, recordId(form, "project")]);
-      const project = rows[0];
-      const strategy = choice(form, "strategy", seoStrategies);
-      const input = { url: project?.url ?? "", strategy };
-      const error = validatePageAuditInput(input);
+      const [projects] = await connection.execute<(RowDataPacket & { name: string; url: string })[]>(
+        "SELECT name, url FROM projects WHERE workspace_id = ? AND id = ?", [workspace, projectId]);
+      const project = projects[0];
+      if (!project) throw new InputError("Project unavailable in this workspace.");
+      const error = validatePageAuditInput({ url: project.url, strategy });
       if (error) throw new InputError(error.message);
-      const key = await getCredential(connection, workspace, "PageSpeed", policy.allowSharedCredentials);
-      await reserveEngineRequest(connection, context, policy);
-      return { input, key, projectName: project.name };
+      const [pending] = await connection.execute<RowDataPacket[]>(
+        `SELECT id FROM seo_audit_runs WHERE workspace_id = ? AND project_id = ? AND strategy = ?
+         AND source_audit_id IS NULL AND status IN ('Queued', 'Running') LIMIT 1`, [workspace, projectId, strategy]);
+      if (pending.length) return false;
+      await connection.execute(
+        `INSERT INTO seo_audit_runs (id, workspace_id, project_id, project_name, url, strategy, status, findings, available_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'Queued', JSON_ARRAY(), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+        [randomUUID(), workspace, projectId, project.name, project.url, strategy]);
+      return true;
     });
-    const outcome = await runEngine("seo.audit.page", run.input, run.key);
-    return outcome.ok
-      ? { error: "", message: "", audit: outcome.result, projectName: run.projectName, strategy: run.input.strategy }
-      : { error: outcome.error.message };
+    if (queued) await wakeAuditWorker();
+    refresh();
+    return { error: "", message: queued ? "Audit queued. Follow its progress in audit history." : "An audit for this project and device is already in progress." };
   } catch (error) {
-    if (error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError")) {
-      return { error: "Could not reach the engine. Try again." };
-    }
-    return { ...actionError(error) };
+    return actionError(error);
   }
 }

@@ -137,11 +137,6 @@ progress[data-status="In review"]::-webkit-progress-value { background: #7a52c9;
 .button.secondary:hover { background: #edf3ff; }
 .button-group { display: flex; gap: 6px; }
 .header-menu a.header-menu-item { display: block; }
-.platform-shell main > .integration-grid + .panel { margin-top: 16px; }
-@media (max-width: 700px) {
-  .platform-shell > .sidebar { position: static; display: block; width: auto; height: auto; }
-  .platform-shell .nav-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-}
 .button.secondary.delete-button { color: #a51d32; }
 .button.secondary.delete-button:hover { background: #fff0f2; }
 .button.danger { background: #ab2338; }
@@ -174,6 +169,7 @@ input, select, textarea { display: block; width: 100%; min-width: 0; border: 1px
 .dialog { position: fixed; inset: 0; margin: auto; width: min(490px, calc(100% - 28px)); max-height: calc(100dvh - 26px); padding: 22px; border: 1px solid var(--line); border-radius: 15px; color: var(--ink); background: white; box-shadow: 0 20px 60px #101e4c3b; }
 .dialog::backdrop { background: #0d193c85; }
 .dialog form { display: grid; gap: 12px; }
+.dialog form label { text-align: left !important; justify-items: start; }
 .dialog h2 { font-size: 23px; }
 .dialog-actions { display: flex; justify-content: end; gap: 8px; margin-top: 5px; }
 .form-grid, .integration-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

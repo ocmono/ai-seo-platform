@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, Cloud, FileImage, Globe, HardDrive, Link2, Search, Sparkles, X } from "lucide-react";
 import { configureIntegration, loadModels, runSeoAudit, saveEngine, testEngine } from "@/app/(workspace)/settings/integrations/actions";
-import { aiProviders, seoStrategies, type EngineResult, type EngineSettings, type PageAuditResult } from "@contracts/engines";
+import { aiProviders, seoStrategies, type EngineResult, type EngineSettings } from "@contracts/engines";
 import { Badge, PageHeading } from "@/components/records";
 import { useWorkspace } from "@/lib/organization-context";
 
@@ -14,10 +14,32 @@ type Provider = NonNullable<EngineSettings["aiProvider"]>;
 export function AiProviders() {
   const { active, engines, organization } = useWorkspace();
   const [provider, setProvider] = useState<Provider>(engines.aiProvider ?? aiProviders[0]);
-  const [models, setModels] = useState<string[]>([]);
+  const [retry, setRetry] = useState(0);
+  const [modelResponse, setModelResponse] = useState<{ key: string; models: string[]; error: string }>();
+  const request = useRef<{ key: string; promise: ReturnType<typeof loadModels> } | null>(null);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<EngineResult>();
-  const choices = [...new Set([...(provider === engines.aiProvider && engines.aiModel ? [engines.aiModel] : []), ...models])];
+  const canLoad = active.role === "Admin" && organization.policy.aiEnabled;
+  const loadKey = `${active.id}:${provider}:${retry}`;
+  const loaded = modelResponse?.key === loadKey ? modelResponse : undefined;
+  const loading = canLoad && !loaded;
+  const choices = [...new Set([...(provider === engines.aiProvider && engines.aiModel ? [engines.aiModel] : []), ...(loaded?.models ?? [])])];
+
+  useEffect(() => {
+    if (!canLoad) return;
+    if (request.current?.key !== loadKey) {
+      const form = new FormData();
+      form.set("workspace", active.id);
+      form.set("provider", provider);
+      request.current = { key: loadKey, promise: loadModels(form) };
+    }
+    let current = true;
+    void request.current.promise.then(
+      (response) => { if (current) setModelResponse({ key: loadKey, ...response }); },
+      () => { if (current) setModelResponse({ key: loadKey, models: [], error: "Could not load models. Try again." }); },
+    );
+    return () => { current = false; };
+  }, [active.id, canLoad, loadKey, provider]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -28,12 +50,6 @@ export function AiProviders() {
     setResult(undefined);
     try {
       switch (form.get("operation")) {
-        case "models": {
-          const response = await loadModels(form);
-          setModels(response.models);
-          setResult({ error: response.error, message: response.error ? undefined : response.models.length ? "Models loaded." : "The provider returned no matching models." });
-          break;
-        }
         case "test":
           setResult(await testEngine(form));
           break;
@@ -54,16 +70,18 @@ export function AiProviders() {
       {active.role === "Admin" && <form className="stack-form engine-form" onSubmit={submit}>
         <label>Provider<select name="provider" value={provider} disabled={pending} onChange={(event) => {
           setProvider(event.target.value as Provider);
-          setModels([]);
+          setRetry((value) => value + 1);
           setResult(undefined);
         }}>{aiProviders.map((item) => <option key={item}>{item}</option>)}</select></label>
-        <label>Model<select name="model" key={provider} required defaultValue={provider === engines.aiProvider ? engines.aiModel : ""}>
-          <option value="">Select a model</option>{choices.map((model) => <option key={model}>{model}</option>)}
+        <label>Model<select name="model" key={provider} required disabled={loading || !choices.length} defaultValue={provider === engines.aiProvider ? engines.aiModel : ""}>
+          <option value="">{loading ? "Loading models…" : "Select a model"}</option>{choices.map((model) => <option key={model}>{model}</option>)}
         </select></label>
+        {loaded?.error ? <p className="error" role="alert">{loaded.error}</p>
+          : loaded && !loaded.models.length && <p role="status">The provider returned no compatible models.</p>}
         <p>Manage API keys in <Link href="/settings/organization">Organization settings</Link>.</p>
         <div className="button-group">
-          <button className="button secondary" name="operation" value="models" formNoValidate disabled={pending || !organization.policy.aiEnabled}>Load models</button>
-          <button className="button" name="operation" value="save" disabled={pending || !choices.length}>Save settings</button>
+          <button className="button secondary" type="button" onClick={() => setRetry((value) => value + 1)} disabled={pending || loading || !canLoad}>Reload models</button>
+          <button className="button" name="operation" value="save" disabled={pending || loading || !choices.length}>Save settings</button>
           {engines.aiProvider && <button className="button secondary" name="operation" value="test" formNoValidate disabled={pending || !organization.policy.aiEnabled}>Test saved connection</button>}
           {engines.aiProvider && <button className="button secondary" name="operation" value="clear" formNoValidate disabled={pending}>Clear settings</button>}
         </div>
@@ -78,11 +96,10 @@ function Feedback({ result }: { result?: EngineResult }) {
   return result.error ? <p className="error" role="alert">{result.error}</p> : <p role="status">{result.message}</p>;
 }
 
-export function SeoAudit() {
+export function SeoAudit({ projectId = "" }: { projectId?: string }) {
   const { active, projects, engines, organization } = useWorkspace();
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<EngineResult>();
-  const [audit, setAudit] = useState<{ result: PageAuditResult; project: string; strategy: string }>();
   const websites = projects.filter((project) => project.url);
   const enabled = organization.policy.seoEnabled;
 
@@ -94,9 +111,7 @@ export function SeoAudit() {
     setPending(true);
     setResult(undefined);
     try {
-      const response = await runSeoAudit(form);
-      setResult(response);
-      setAudit(response.audit ? { result: response.audit, project: response.projectName ?? "", strategy: response.strategy ?? "mobile" } : undefined);
+      setResult(await runSeoAudit(form));
     } catch {
       setResult({ error: "Unable to reach the app. Try again." });
     } finally {
@@ -108,7 +123,7 @@ export function SeoAudit() {
     <h2>PageSpeed Insights audit</h2>
     <p>Check the Lighthouse SEO category for a project website.</p>
     {active.role !== "Viewer" && <form className="stack-form engine-form" onSubmit={submit}>
-      <label>Project website<select name="project" required defaultValue="">
+      <label>Project website<select name="project" required defaultValue={projectId}>
         <option value="">Select a project</option>{websites.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}
       </select></label>
       <label>Device<select name="strategy" defaultValue={engines.seoStrategy ?? "mobile"}>
@@ -116,18 +131,8 @@ export function SeoAudit() {
       </select></label>
       {!websites.length && <p>Add a public URL to a project to run an audit.</p>}
       {!enabled && <p>SEO checks are disabled in Organization settings.</p>}
-      <div><button className="button" disabled={pending || !enabled || !websites.length}>{pending ? "Running audit…" : "Run SEO audit"}</button></div>
+      <div><button className="button" disabled={pending || !enabled || !websites.length}>{pending ? "Queueing audit…" : "Run SEO audit"}</button></div>
       <Feedback result={result} />
-      {audit && <div className="seo-audit-result" role="region" aria-label="SEO audit results">
-        <div><span className="status"><span aria-hidden="true" />Audit complete</span>
-          <h3>{audit.project}</h3><p>Lighthouse SEO category · {audit.strategy === "mobile" ? "Mobile" : "Desktop"}</p></div>
-        <strong className="seo-audit-score">{audit.result.score}<span>/100</span></strong>
-        <div className="seo-audit-findings"><h3>Recommendations</h3>
-          {audit.result.findings.length
-            ? <ul>{audit.result.findings.map((finding) => <li key={finding.id}><span>{finding.title}</span><small>Score {finding.score}/100</small></li>)}</ul>
-            : <p>No failed SEO checks were returned for this audit.</p>}
-        </div>
-      </div>}
     </form>}
   </section>;
 }

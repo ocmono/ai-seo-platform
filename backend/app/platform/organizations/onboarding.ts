@@ -22,6 +22,10 @@ export async function onboardOrganization(form: FormData) {
       await insertWorkspace(db, user.id, name, id);
       await db.execute(`UPDATE workspaces SET organization_type = ?, website = ?, country = ?, timezone = ?, currency = ?
         WHERE id = ?`, [type, website, country, timezone, currency, id]);
+      if (field(form, "additional") === "true") {
+        await db.execute(`INSERT INTO user_workspace_preferences (user_id, workspace_id) VALUES (?, ?)
+          ON DUPLICATE KEY UPDATE workspace_id = ?, client_id = NULL, project_id = NULL`, [user.id, id, id]);
+      }
       return id;
     });
     await selectWorkspace(workspace);

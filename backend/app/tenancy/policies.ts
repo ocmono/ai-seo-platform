@@ -11,18 +11,33 @@ const defaults: OrganizationPolicy = {
   monthlyEngineLimit: null,
 };
 
-export async function readPolicy(connection: PoolConnection, organizationId: string, lock = false): Promise<OrganizationPolicy> {
+async function readPolicies(connection: PoolConnection, organizationId: string, lock = false) {
   const [rows] = await connection.execute<(RowDataPacket & {
     seo_enabled: number; ai_enabled: number; allow_shared_credentials: number; monthly_engine_limit: number | null;
-  })[]>(`SELECT seo_enabled, ai_enabled, allow_shared_credentials, monthly_engine_limit
+    platform_seo_enabled: number; platform_ai_enabled: number; platform_engine_limit: number | null;
+  })[]>(`SELECT seo_enabled, ai_enabled, allow_shared_credentials, monthly_engine_limit,
+    platform_seo_enabled, platform_ai_enabled, platform_engine_limit
     FROM organization_policies WHERE workspace_id = ?${lock ? " FOR UPDATE" : ""}`, [organizationId]);
   const row = rows[0];
-  return row ? {
+  if (!row) return { effective: defaults, workspace: defaults };
+  const workspace: OrganizationPolicy = {
     seoEnabled: Boolean(row.seo_enabled),
     aiEnabled: Boolean(row.ai_enabled),
     allowSharedCredentials: Boolean(row.allow_shared_credentials),
     monthlyEngineLimit: row.monthly_engine_limit,
-  } : defaults;
+  };
+  const effective: OrganizationPolicy = {
+    ...workspace,
+    seoEnabled: workspace.seoEnabled && Boolean(row.platform_seo_enabled),
+    aiEnabled: workspace.aiEnabled && Boolean(row.platform_ai_enabled),
+    monthlyEngineLimit: row.monthly_engine_limit === null ? row.platform_engine_limit
+      : Math.min(row.monthly_engine_limit, row.platform_engine_limit ?? row.monthly_engine_limit),
+  };
+  return { effective, workspace };
+}
+
+export async function readPolicy(connection: PoolConnection, organizationId: string, lock = false): Promise<OrganizationPolicy> {
+  return (await readPolicies(connection, organizationId, lock)).effective;
 }
 
 export async function lockPolicy(connection: PoolConnection, organizationId: string) {
@@ -33,7 +48,7 @@ export async function lockPolicy(connection: PoolConnection, organizationId: str
 
 export async function readOrganizationSettings(connection: PoolConnection, context: OrganizationContext): Promise<OrganizationSettings> {
   const { organizationId } = context;
-  const policy = await readPolicy(connection, organizationId);
+  const { effective: policy, workspace: workspacePolicy } = await readPolicies(connection, organizationId);
   const [counts] = await connection.execute<(RowDataPacket & { requests: number })[]>(
     "SELECT requests FROM organization_usage WHERE workspace_id = ? AND month_key = DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m')",
     [organizationId]);
@@ -43,10 +58,10 @@ export async function readOrganizationSettings(connection: PoolConnection, conte
     "SELECT country, currency, timezone FROM workspaces WHERE id = ?", [organizationId]);
   const saved = regions[0] ?? emptyRegion;
   const region = { country: saved.country, currency: saved.currency, timezone: saved.timezone ? canonicalTimezone(saved.timezone) : null };
-  return { policy, region, monthlyUsed: counts[0]?.requests ?? 0, credentials: credentials.map(({ provider }) => provider) };
+  return { policy, workspacePolicy, region, monthlyUsed: counts[0]?.requests ?? 0, credentials: credentials.map(({ provider }) => provider) };
 }
 
-export async function reserveEngineRequest(connection: PoolConnection, context: OrganizationContext, policy: OrganizationPolicy) {
+export async function reserveEngineRequest(connection: PoolConnection, context: Pick<OrganizationContext, "organizationId">, policy: OrganizationPolicy) {
   const [rows] = await connection.execute<(RowDataPacket & { month_key: string })[]>(
     "SELECT DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m') AS month_key");
   const month = rows[0].month_key;

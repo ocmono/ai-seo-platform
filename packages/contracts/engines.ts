@@ -25,6 +25,8 @@ export type PageAuditResult = {
   findings: SeoFinding[];
 };
 
+export type SeoRecommendation = { title: string; description: string; taskId?: string };
+
 export type EngineFailure = {
   code: "invalid_input" | "quota_exceeded" | "provider_error" | "invalid_response" | "unavailable";
   message: string;

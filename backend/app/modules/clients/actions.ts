@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { recordClientActivity } from "./activity";
 import { refresh } from "next/cache";
 import type { RowDataPacket } from "mysql2/promise";
 import { clientStatuses, priorities, projectStatuses, taskCategories, taskStatuses } from "@contracts/workspace";
 import { requireUser } from "@api/identity/authentication/session";
 import { transaction } from "@api/core/database/pool";
 import { resolveOrganization } from "@api/tenancy/permissions";
+import { requireProjectModule } from "@api/tenancy/workspace-scope";
+import type { MarketingModule } from "@contracts/workspace-scope";
 import { actionError, choice, dueDate, field, hasCode, InputError, recordId, text, webUrl } from "@api/shared/validators/input";
 
 export async function saveRecord(form: FormData) {
@@ -16,8 +19,21 @@ export async function saveRecord(form: FormData) {
     await transaction(async (connection) => {
       await resolveOrganization(connection, user.id, workspace, "write");
       if (kind === "client") {
-        await connection.execute("INSERT INTO clients (workspace_id, id, name, website, status) VALUES (?, ?, ?, ?, ?)",
-          [workspace, randomUUID(), name, webUrl(form), choice(form, "status", clientStatuses)]);
+        const values = [name, webUrl(form), choice(form, "status", clientStatuses)];
+        if (field(form, "id")) {
+          const id = recordId(form, "id");
+          const [[existing]] = await connection.execute<RowDataPacket[]>(
+            "SELECT id FROM clients WHERE workspace_id = ? AND id = ? FOR UPDATE", [workspace, id]);
+          if (!existing) throw new InputError("Client unavailable in this workspace.");
+          await connection.execute("UPDATE clients SET name = ?, website = ?, status = ? WHERE workspace_id = ? AND id = ?",
+            [...values, workspace, id]);
+          await recordClientActivity(connection, workspace, id, user.id, "Updated client details.");
+        } else {
+          const id = randomUUID();
+          await connection.execute("INSERT INTO clients (workspace_id, id, name, website, status) VALUES (?, ?, ?, ?, ?)",
+            [workspace, id, ...values]);
+          await recordClientActivity(connection, workspace, id, user.id, "Created client.");
+        }
       } else if (kind === "project") {
         const values = [recordId(form, "client"), name, webUrl(form), choice(form, "status", projectStatuses)];
         if (field(form, "id")) {
@@ -29,24 +45,35 @@ export async function saveRecord(form: FormData) {
             "UPDATE projects SET client_id = ?, name = ?, url = ?, status = ? WHERE workspace_id = ? AND id = ?",
             [...values, workspace, id]);
         } else {
+          const [[available]] = await connection.execute<RowDataPacket[]>(
+            "SELECT id FROM clients WHERE workspace_id = ? AND id = ? AND status <> 'Archived' FOR SHARE", [workspace, values[0]]);
+          if (!available) throw new InputError("Choose a client that is available for new projects.");
           await connection.execute("INSERT INTO projects (workspace_id, id, client_id, name, url, status) VALUES (?, ?, ?, ?, ?, ?)",
             [workspace, randomUUID(), ...values]);
         }
       } else {
         const project = recordId(form, "project");
+        const category = field(form, "category") ? choice(form, "category", taskCategories) : null;
+        const moduleForCategory: Record<string, MarketingModule> = { SEO: "seo", Content: "content", Creative: "creative", Campaign: "campaigns" };
         const values = [project, name, text(form, "description", "Description", 4000, false),
           field(form, "assignee") ? recordId(form, "assignee") : null, dueDate(form),
           choice(form, "priority", priorities), choice(form, "status", taskStatuses),
-          field(form, "category") ? choice(form, "category", taskCategories) : null];
+          category];
         if (field(form, "id")) {
           const id = recordId(form, "id");
-          const [existing] = await connection.execute<RowDataPacket[]>(
-            "SELECT id FROM tasks WHERE workspace_id = ? AND id = ? FOR UPDATE", [workspace, id]);
-          if (!existing.length) throw new InputError("Task unavailable in this workspace.");
+          const [[existing]] = await connection.execute<(RowDataPacket & { project_id: string; category: string })[]>(
+            "SELECT project_id, category FROM tasks WHERE workspace_id = ? AND id = ? FOR UPDATE", [workspace, id]);
+          if (!existing) throw new InputError("Task unavailable in this workspace.");
+          const nextCategory = category ?? existing.category;
+          const module = moduleForCategory[nextCategory];
+          if (module && (existing.project_id !== project || existing.category !== nextCategory)) {
+            await requireProjectModule(connection, workspace, project, module, user.id);
+          }
           await connection.execute(
             `UPDATE tasks SET project_id = ?, title = ?, description = ?, assignee_id = ?, due = ?, priority = ?, status = ?, category = COALESCE(?, category)
             WHERE workspace_id = ? AND id = ?`, [...values, workspace, id]);
         } else {
+          if (category && moduleForCategory[category]) await requireProjectModule(connection, workspace, project, moduleForCategory[category], user.id);
           await connection.execute(
             `INSERT INTO tasks (project_id, title, description, assignee_id, due, priority, status, category, workspace_id, id)
             VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'Task'), ?, ?)`, [...values, workspace, randomUUID()]);

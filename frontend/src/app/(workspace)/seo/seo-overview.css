@@ -1,0 +1,56 @@
+.seo-overview { --seo-gap: 14px; }
+.seo-filters, .seo-quick-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.seo-overview .page-heading { align-items: center; flex-wrap: wrap; }
+.seo-overview .page-heading h1 { font-size: clamp(25px, 3vw, 31px); }
+.seo-overview .page-heading p { margin-top: 4px; font-size: 13px; }
+.seo-filters { align-items: center; gap: 12px; }
+.seo-filter { position: relative; display: flex; align-items: center; gap: 9px; min-height: 43px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--muted); }
+.seo-filter:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seo-filter select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.seo-project-filter { width: min(295px, calc(100vw - 40px)); }
+.seo-filter-project-icon { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 8px; background: #eaf0ff; color: var(--accent); }
+.seo-filter-copy { display: grid; flex: 1; min-width: 0; line-height: 1.2; }
+.seo-filter strong { color: var(--ink); font-size: 13px; }
+.seo-filter-copy strong, .seo-filter-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seo-filter-copy small { margin-top: 2px; font-size: 11px; }
+.seo-date-filter { white-space: nowrap; }
+.seo-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr)); gap: var(--seo-gap); margin-bottom: var(--seo-gap); }
+.seo-metric { display: flex; align-items: center; gap: 11px; padding: 13px; }
+.seo-metric > span { display: grid; place-items: center; flex: 0 0 35px; height: 35px; border-radius: 9px; color: var(--accent); background: #eaf0ff; }
+.seo-metric > span[data-tone="green"] { color: #147b69; background: #e4f5ee; }
+.seo-metric > span[data-tone="red"] { color: #ba3041; background: #ffeaed; }
+.seo-metric > span[data-tone="purple"] { color: #7043d7; background: #f0eaff; }
+.seo-metric p { font-size: 12px; }
+.seo-metric strong { font-size: 24px; letter-spacing: -.03em; }
+.seo-dashboard-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 27%); gap: var(--seo-gap); align-items: start; }
+.seo-dashboard-main, .seo-dashboard-pair { display: grid; gap: var(--seo-gap); min-width: 0; }
+.seo-dashboard-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.seo-tile { padding: 15px; min-width: 0; }
+.seo-tile-heading { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.seo-tile-heading p, .seo-dashboard-side p { font-size: 13px; }
+.seo-tile .table-scroll { overflow: auto; }
+.seo-tile td, .seo-tile th { padding: 8px 10px; }
+.seo-tile[aria-labelledby="claude-analysis-title"] form { display: grid; gap: 8px; justify-items: start; margin-block: 8px; }
+.seo-overview .seo-recommendations { display: grid; gap: 8px; margin-top: 14px; }
+.seo-overview .seo-recommendations article { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.seo-trend { display: flex; gap: 18px; overflow-x: auto; padding: 12px 4px 3px; }
+.seo-trend > div { display: grid; gap: 5px; justify-items: center; flex: 1 0 66px; }
+.seo-trend-track { display: flex; align-items: end; width: min(100%, 54px); height: 130px; border-radius: 6px; background: #eff3fb; overflow: hidden; }
+.seo-trend-track span { width: 100%; background: linear-gradient(#3670ff, #9fbbff); border-radius: 6px 6px 0 0; }
+.seo-trend small { color: var(--muted); white-space: nowrap; }
+.seo-dashboard-side { display: grid; gap: 14px; }
+.seo-dashboard-side section + section { border-top: 1px solid var(--line); padding-top: 14px; }
+.seo-dashboard-side h2 { margin-bottom: 6px; }
+.seo-dashboard-side ul { display: grid; gap: 8px; padding-inline-start: 18px; margin-block: 9px; list-style: disc; }
+.seo-dashboard-side li::marker { color: var(--accent); }
+.seo-quick-actions .button { font-size: 12px; min-height: 34px; }
+.seo-audit-disclosure { margin-bottom: 8px; }
+.seo-audit-disclosure > summary { display: inline-flex; min-height: 34px; font-size: 12px; cursor: pointer; list-style: none; }
+.seo-audit-disclosure > summary::-webkit-details-marker { display: none; }
+.seo-audit-disclosure > #seo-audit { margin-top: 8px; padding: 12px; box-shadow: none; scroll-margin-top: 68px; }
+@media (max-width: 1120px) {
+  .seo-dashboard-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .seo-dashboard-pair { grid-template-columns: 1fr; }
+}

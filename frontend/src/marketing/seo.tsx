@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ChartNoAxesCombined, CircleAlert, Search, ShieldCheck } from "lucide-react";
 import type { Task } from "@contracts/workspace";
 import { RecordForm } from "@/components/records";
@@ -9,7 +9,7 @@ import { isOpenTask } from "@/tasks/task-view";
 import { SeoAudit } from "@/admin/integrations/integrations";
 import { EmptyState, PageIntro, SearchField, Stat, shortName, useCategoryTasks, when } from "./shared";
 
-export function SeoBoard() {
+export function SeoBoard({ auditHistory }: { auditHistory: ReactNode }) {
   const { tasks, projects, projectOf, clientOf, active } = useCategoryTasks("SEO");
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Task | null>(null);
@@ -26,6 +26,7 @@ export function SeoBoard() {
     <PageIntro icon={<Search aria-hidden="true" />} title="SEO" description="Improve visibility, rankings, and organic traffic."
       action={<Link className="button mkt-create" href="#seo-audit">Run SEO audit</Link>} />
     <SeoAudit />
+    {auditHistory}
     <div className="mkt-stats">
       <Stat icon={<ChartNoAxesCombined aria-hidden="true" />} tone="blue" label="SEO tasks" value={tasks.length} note="In this workspace" />
       <Stat icon={<Search aria-hidden="true" />} tone="purple" label="Still open" value={open.length} note="Not published" />

@@ -10,7 +10,9 @@
     "test:tenancy": "tsx --tsconfig frontend/tsconfig.json --test tests/tenancy.test.ts",
     "test:engines": "tsx --tsconfig frontend/tsconfig.json --test tests/engine-contract.test.ts",
     "auth:reset-code": "tsx --tsconfig frontend/tsconfig.json backend/app/identity/authentication/local-reset.ts",
-    "db:migrate": "node --env-file-if-exists=.env.local backend/app/migrations/migrate.mjs"
+    "db:migrate": "node --env-file-if-exists=.env.local backend/app/migrations/migrate.mjs",
+    "worker:seo": "tsx --tsconfig frontend/tsconfig.json workers/orchestrator/seo-audits.ts",
+    "platform:grant-admin": "node --env-file-if-exists=.env.local backend/app/platform/organizations/grant-admin.mjs"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -30,6 +32,7 @@
   ],
   "dependencies": {
     "countries-and-timezones": "^3.11.0",
-    "countries-list": "^3.4.1"
+    "countries-list": "^3.4.1",
+    "ioredis": "^6.1.0"
   }
 }

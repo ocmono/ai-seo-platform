@@ -1,14 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { signOut } from "@/app/(workspace)/actions";
+import { PlatformHeader } from "@/platform-admin/header";
 import { requirePlatformAdmin } from "@/platform-admin/access";
+import { PlatformNavigation } from "@/platform-admin/navigation";
+import "./console.css";
 
 export const instant = false;
-
-const navigation = [
-  ["Platform", [["Overview", "dashboard"], ["Organizations", "organizations"], ["Modules", "modules"]]],
-  ["Engine control", [["Engines", "engines"], ["AI Providers", "providers"]]],
-] as const;
 
 async function Console({ children }: { children: React.ReactNode }) {
   const user = await requirePlatformAdmin();
@@ -17,17 +14,11 @@ async function Console({ children }: { children: React.ReactNode }) {
     <aside className="sidebar">
       <Link className="brand" href="/platform/dashboard"><span className="brand-mark" aria-hidden="true">✦</span>
         <span>Orbit<span className="brand-sub">Platform Console</span></span></Link>
-      <nav aria-label="Platform console">{navigation.map(([group, links]) => <div className="nav-group" key={group}>
-        <div className="nav-label">{group}</div>
-        {links.map(([label, route]) => <Link className="nav-link" key={route} href={`/platform/${route}`}>{label}</Link>)}
-      </div>)}</nav>
-      <div className="profile"><div>{user.name}<small>Platform Super Admin</small></div></div>
+      <PlatformNavigation />
+      <div className="profile"><span className="avatar" aria-hidden="true">{user.name.slice(0, 2).toUpperCase()}</span><div>{user.name}<small>Platform Super Admin</small></div></div>
     </aside>
     <div className="workspace">
-      <header className="topbar"><span>Platform Console</span><div className="button-group">
-        <Link href="/dashboard" className="button secondary">Open workspace</Link>
-        <form action={signOut}><button className="button secondary">Sign out</button></form>
-      </div></header>
+      <PlatformHeader name={user.name} />
       <main>{children}</main>
     </div>
   </div>;

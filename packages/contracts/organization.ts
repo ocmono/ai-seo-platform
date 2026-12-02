@@ -10,6 +10,7 @@ export type CredentialProvider = "Anthropic" | "OpenAI" | "PageSpeed";
 export type OrganizationSettings = {
   region: RegionalPreferences;
   policy: OrganizationPolicy;
+  workspacePolicy: OrganizationPolicy;
   monthlyUsed: number;
   credentials: CredentialProvider[];
 };

@@ -8,8 +8,9 @@ export async function isPlatformAdmin(userId: string) {
 
 export async function listPlatformOrganizations(userId: string) {
   if (!await isPlatformAdmin(userId)) return null;
-  const [rows] = await database().execute<(RowDataPacket & { id: string; name: string; requests: number })[]>(
-    `SELECT w.id, w.name, COALESCE(u.requests, 0) AS requests FROM workspaces w
+  const [rows] = await database().execute<(RowDataPacket & { id: string; name: string; website: string; users: number; requests: number })[]>(
+    `SELECT w.id, w.name, w.website, (SELECT COUNT(*) FROM members m WHERE m.workspace_id = w.id) AS users,
+      COALESCE(u.requests, 0) AS requests FROM workspaces w
       JOIN platform_admins a ON a.user_id = ?
       LEFT JOIN organization_usage u ON w.id = u.workspace_id AND u.month_key = DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m')
       ORDER BY w.name, w.id`, [userId]);

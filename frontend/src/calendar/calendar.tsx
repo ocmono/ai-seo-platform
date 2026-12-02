@@ -47,20 +47,23 @@ function monthDays(key: string) {
 }
 
 export function Calendar() {
-  const { organization } = useWorkspace();
+  const { organization, clients } = useWorkspace();
+  const requestedClient = useSearchParams().get("client");
+  const initialClient = clients.find(({ id }) => id === requestedClient)?.id ?? "";
   const today = useLocalDate(organization.region.timezone);
-  return today ? <CalendarWorkspace today={today} /> : <h1>Calendar</h1>;
+  return today ? <CalendarWorkspace key={initialClient} today={today} initialClient={initialClient} /> : <h1>Calendar</h1>;
 }
 
-function CalendarWorkspace({ today }: { today: string }) {
+function CalendarWorkspace({ today, initialClient }: { today: string; initialClient: string }) {
   const { active, clients, projects, tasks } = useWorkspace();
   const [view, setView] = useState<View>("Month");
   const [selected, setSelected] = useState(today);
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(initialClient);
   const [projectId, setProjectId] = useState("");
   const [entries, setEntries] = useState<{ task?: Task; category?: TaskCategory; due?: string }>();
   const router = useRouter();
-  const query = useSearchParams().get("type");
+  const searchParams = useSearchParams();
+  const query = searchParams.get("type");
   const category = taskCategories.find((name) => name === query) ?? "";
   const editable = active.role !== "Viewer";
   const canCreate = editable && projects.length > 0;
@@ -84,7 +87,12 @@ function CalendarWorkspace({ today }: { today: string }) {
   }
 
   const title = formatMonth.format(date(selected));
-  const changeType = (type: string) => router.replace(type ? `/calendar?type=${encodeURIComponent(type)}` : "/calendar", { scroll: false });
+  const changeType = (type: string) => {
+    const params = new URLSearchParams(searchParams);
+    if (type) params.set("type", type);
+    else params.delete("type");
+    router.replace(params.size ? `/calendar?${params}` : "/calendar", { scroll: false });
+  };
   const shift = (step: number) => setSelected(
     view === "Day" ? offsetDays(selected, step) : view === "Week" ? offsetDays(selected, step * 7) : shiftMonth(selected, step));
   const projectLabel = (task: Task) => {

@@ -1,4 +1,4 @@
 {
-  "active": ["pagespeed"],
-  "planned": ["claude-seo", "claude-blog", "banana-claude", "unlighthouse", "changedetection", "serpbear", "claude-ads"]
+  "active": ["pagespeed", "claude-seo"],
+  "planned": ["claude-blog", "banana-claude", "unlighthouse", "changedetection", "serpbear", "claude-ads"]
 }

@@ -32,12 +32,24 @@ CREATE TABLE IF NOT EXISTS platform_admins (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
 
+CREATE TABLE IF NOT EXISTS platform_organization_audit (
+  id CHAR(36) PRIMARY KEY,
+  workspace_id CHAR(36) NOT NULL,
+  actor_id CHAR(36) NOT NULL,
+  description VARCHAR(255) NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX (workspace_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
+
 CREATE TABLE IF NOT EXISTS organization_policies (
   workspace_id CHAR(36) PRIMARY KEY,
   seo_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   ai_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   allow_shared_credentials BOOLEAN NOT NULL DEFAULT TRUE,
   monthly_engine_limit INT UNSIGNED NULL,
+  platform_seo_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  platform_ai_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  platform_engine_limit INT UNSIGNED NULL,
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
 
@@ -104,12 +116,51 @@ CREATE TABLE IF NOT EXISTS clients (
   id CHAR(36) NOT NULL,
   name VARCHAR(120) NOT NULL,
   website VARCHAR(2048) NOT NULL DEFAULT '',
-  status ENUM('Active', 'Inactive') NOT NULL,
+  status ENUM('Active', 'Inactive', 'Onboarding', 'Archived') NOT NULL,
+  industry VARCHAR(120) NOT NULL DEFAULT '',
+  account_manager_id CHAR(36) NULL,
+  services JSON NULL,
+  knowledge JSON NULL,
   country CHAR(2) NULL,
   currency CHAR(3) NULL,
   timezone VARCHAR(80) NULL,
   PRIMARY KEY (workspace_id, id),
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
+
+CREATE TABLE IF NOT EXISTS client_contacts (
+  workspace_id CHAR(36) NOT NULL,
+  client_id CHAR(36) NOT NULL,
+  id CHAR(36) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  email VARCHAR(254) NOT NULL DEFAULT '',
+  phone VARCHAR(50) NOT NULL DEFAULT '',
+  title VARCHAR(120) NOT NULL DEFAULT '',
+  PRIMARY KEY (workspace_id, client_id, id),
+  FOREIGN KEY (workspace_id, client_id) REFERENCES clients(workspace_id, id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
+
+CREATE TABLE IF NOT EXISTS client_links (
+  workspace_id CHAR(36) NOT NULL,
+  client_id CHAR(36) NOT NULL,
+  id CHAR(36) NOT NULL,
+  kind ENUM('asset', 'integration') NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  url VARCHAR(2048) NOT NULL,
+  PRIMARY KEY (workspace_id, client_id, id),
+  FOREIGN KEY (workspace_id, client_id) REFERENCES clients(workspace_id, id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
+
+CREATE TABLE IF NOT EXISTS client_activity (
+  workspace_id CHAR(36) NOT NULL,
+  client_id CHAR(36) NOT NULL,
+  id CHAR(36) NOT NULL,
+  actor_id CHAR(36) NOT NULL,
+  description VARCHAR(255) NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (workspace_id, client_id, id),
+  INDEX (workspace_id, client_id, created_at),
+  FOREIGN KEY (workspace_id, client_id) REFERENCES clients(workspace_id, id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
 
 CREATE TABLE IF NOT EXISTS projects (
@@ -121,6 +172,50 @@ CREATE TABLE IF NOT EXISTS projects (
   status ENUM('Active', 'On hold', 'Completed') NOT NULL,
   PRIMARY KEY (workspace_id, id),
   FOREIGN KEY (workspace_id, client_id) REFERENCES clients(workspace_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
+
+CREATE TABLE IF NOT EXISTS service_packages (
+  workspace_id CHAR(36) NOT NULL,
+  id CHAR(36) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  modules JSON NOT NULL,
+  fee_minor INT UNSIGNED NOT NULL DEFAULT 0,
+  currency CHAR(3) NOT NULL,
+  cycle ENUM('Monthly', 'Quarterly', 'Yearly', 'One-time') NOT NULL,
+  PRIMARY KEY (workspace_id, id),
+  UNIQUE KEY (workspace_id, name),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
+
+CREATE TABLE IF NOT EXISTS user_workspace_preferences (
+  user_id CHAR(36) PRIMARY KEY,
+  workspace_id CHAR(36) NOT NULL,
+  client_id CHAR(36) NULL,
+  project_id CHAR(36) NULL,
+  FOREIGN KEY (workspace_id, user_id) REFERENCES members(workspace_id, user_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
+
+CREATE TABLE IF NOT EXISTS seo_audit_runs (
+  id CHAR(36) PRIMARY KEY,
+  workspace_id CHAR(36) NOT NULL,
+  project_id CHAR(36) NOT NULL,
+  project_name VARCHAR(120) NOT NULL,
+  url VARCHAR(2048) NOT NULL,
+  strategy ENUM('mobile', 'desktop') NOT NULL,
+  status ENUM('Completed', 'Failed', 'Queued', 'Running') NOT NULL,
+  attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  available_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  lease_until DATETIME(3) NULL,
+  claude_model VARCHAR(120) NULL,
+  source_audit_id CHAR(36) NULL,
+  recommendations JSON NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  score TINYINT UNSIGNED NULL,
+  findings JSON NOT NULL,
+  error VARCHAR(512) NULL,
+  finished_at DATETIME(3) NULL,
+  INDEX (workspace_id, finished_at, id),
+  FOREIGN KEY (workspace_id, project_id) REFERENCES projects(workspace_id, id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
 
 CREATE TABLE IF NOT EXISTS tasks (

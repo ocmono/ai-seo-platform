@@ -58,7 +58,11 @@ export async function enterWorkspace(form: FormData) {
   try {
     const user = await requireUser();
     const id = recordId(form, "workspace");
-    await transaction((connection) => resolveOrganization(connection, user.id, id, "read"));
+    await transaction(async (connection) => {
+      await resolveOrganization(connection, user.id, id, "read");
+      await connection.execute(`INSERT INTO user_workspace_preferences (user_id, workspace_id) VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE workspace_id = ?, client_id = NULL, project_id = NULL`, [user.id, id, id]);
+    });
     await selectWorkspace(id);
   } catch (error) {
     return actionError(error);

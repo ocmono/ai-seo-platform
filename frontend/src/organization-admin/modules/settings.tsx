@@ -10,7 +10,7 @@ export function OrganizationSettingsPage() {
   const { active, organization } = useWorkspace();
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<{ error: string; message?: string }>();
-  const { policy, monthlyUsed, credentials } = organization;
+  const { policy, workspacePolicy, monthlyUsed, credentials } = organization;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,9 +42,9 @@ export function OrganizationSettingsPage() {
         {active.role === "Admin" && <form className="stack-form engine-form" method="post" onSubmit={submit}>
           <label>Organization name<input name="name" maxLength={120} required defaultValue={active.name} /></label>
           <label>Monthly engine request limit<input name="limit" type="number" min="0" max="9999999" step="1"
-            defaultValue={policy.monthlyEngineLimit ?? ""} placeholder="No limit" /></label>
-          <label className="organization-check"><input type="checkbox" name="seo" defaultChecked={policy.seoEnabled} />Enable SEO checks</label>
-          <label className="organization-check"><input type="checkbox" name="ai" defaultChecked={policy.aiEnabled} />Enable AI model checks</label>
+            defaultValue={workspacePolicy.monthlyEngineLimit ?? ""} placeholder="No limit" /></label>
+          <label className="organization-check"><input type="checkbox" name="seo" defaultChecked={workspacePolicy.seoEnabled} />Enable SEO checks</label>
+          <label className="organization-check"><input type="checkbox" name="ai" defaultChecked={workspacePolicy.aiEnabled} />Enable AI model checks</label>
           <label className="organization-check"><input type="checkbox" name="shared" defaultChecked={policy.allowSharedCredentials} />Allow shared API keys when enabled by the platform</label>
           <div><button className="button" disabled={pending}>Save organization</button></div>
         </form>}
