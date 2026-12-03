@@ -43,6 +43,7 @@ try {
     ["seo_audit_runs", "claude_model", "VARCHAR(120) NULL"],
     ["seo_audit_runs", "source_audit_id", "CHAR(36) NULL"],
     ["seo_audit_runs", "recommendations", "JSON NULL"],
+    ["seo_audit_runs", "report", "MEDIUMTEXT NULL"],
   ];
   for (const [table, column, definition] of columns) {
     const [found] = await connection.execute(

@@ -18,6 +18,7 @@ export type SeoFinding = {
   id: string;
   title: string;
   score: number;
+  taskId?: string;
 };
 
 export type PageAuditResult = {

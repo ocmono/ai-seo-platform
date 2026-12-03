@@ -1,13 +1,18 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { CircleCheck } from "lucide-react";
 import { manageMember } from "@/app/(workspace)/actions";
 import { editableRoles } from "@contracts/workspace";
 import { Badge, PageHeading } from "@/components/records";
 import { useWorkspace } from "@/lib/organization-context";
 
-export function Team() {
+export type PendingInvitation = { email: string; role: string; expiresAt: string };
+
+export function Team({ pendingInvitations }: { pendingInvitations: PendingInvitation[] }) {
   const { active, members } = useWorkspace();
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -32,7 +37,8 @@ export function Team() {
       else if (form.get("operation") === "add") {
         element.reset();
         invitation.current?.close();
-        setMessage("Invitation sent.");
+        setMessage("Invitation sent. The invitee joins the team after accepting it.");
+        router.refresh();
       }
     } catch {
       setError("Unable to reach the app. Try again.");
@@ -58,9 +64,15 @@ export function Team() {
         </div>
       </form>
     </dialog>}
-    <section className="panel">
-      {!inviting && error && <p className="error team-error" role="alert">{error}</p>}
-      {message && <p className="team-error" role="status">{message}</p>}
+    {!inviting && error && <p className="error team-error" role="alert">{error}</p>}
+    <div style={{ display: "grid", gap: 16 }}>
+    {message && <div className="panel-header panel" style={{ justifyContent: "flex-start", background: "#eaf7f0", color: "#176249" }} role="status">
+      <CircleCheck size={18} aria-hidden="true" />{message}
+    </div>}
+    <section className="panel" aria-labelledby="team-members-heading">
+      <header className="panel-header" style={{ justifyContent: "flex-start" }}>
+        <h2 id="team-members-heading">Members</h2><Badge value={String(members.length)} />
+      </header>
       <ul className="deadline-list team-list">{members.map((member) => <li key={member.id}>
         <span className="avatar" aria-hidden="true">{member.name.slice(0, 2).toUpperCase()}</span>
         <div><strong>{member.name}</strong><small>{member.email}</small></div>
@@ -74,5 +86,16 @@ export function Team() {
         </form> : <Badge value={member.role} />}
       </li>)}</ul>
     </section>
+    {active.role === "Admin" && pendingInvitations.length > 0 && <section className="panel" aria-labelledby="team-pending-heading">
+      <header className="panel-header" style={{ justifyContent: "flex-start" }}>
+        <h2 id="team-pending-heading">Pending invitations</h2><Badge value={String(pendingInvitations.length)} />
+      </header>
+      <ul className="deadline-list team-list">{pendingInvitations.map(({ email, role, expiresAt }) => <li key={email}>
+        <span className="avatar" aria-hidden="true">{email.slice(0, 2).toUpperCase()}</span>
+        <div><strong>{email}</strong><small>{role} · Expires {new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(expiresAt))} UTC</small></div>
+        <Badge value="Pending" />
+      </li>)}</ul>
+    </section>}
+    </div>
   </>;
 }

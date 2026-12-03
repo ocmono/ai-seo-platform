@@ -26,31 +26,32 @@ function ChecklistStep({ title, Icon, run, action, unavailable, canRun }: {
     { error: "" },
   );
   const busy = run?.status === "Queued" || run?.status === "Running";
+  const completed = run?.status === "Completed";
   const disabled = !action || pending || busy || !!unavailable;
-  return <li className="project-checklist-job" data-busy={busy}>
+  const findings = run?.findings?.length ?? 0;
+  const recommendations = run?.recommendations?.length ?? 0;
+  return <li className="project-checklist-job" data-busy={busy} data-done={completed}>
     <form className="project-checklist-row" action={submit}>
       <label>
-        <input type="checkbox" checked={selected} disabled={disabled}
+        <input type="checkbox" checked={completed || selected} disabled={disabled || completed}
           onChange={(event) => setSelected(event.target.checked)} />
-        <Icon aria-hidden="true" /><span>{title}</span>
+        <Icon aria-hidden="true" />
       </label>
+      <span className="project-checklist-copy"><strong>{title}</strong>
+        {completed && <small>{run?.sourceAuditId
+          ? <>{recommendations} recommendation{recommendations === 1 ? "" : "s"} · <Link href="#project-recommendations">View</Link></>
+          : <>{run?.score ?? "—"}/100 · {findings} finding{findings === 1 ? "" : "s"} · <Link href="#project-lighthouse">View report</Link></>}</small>}
+      </span>
       <Badge value={run?.status ?? "To do"} />
       {canRun && (
-        <button type="submit" className="button secondary" aria-label={`Run: ${title}`} disabled={disabled || !selected}>
-          {pending ? "Submitting…" : busy ? run.status : "Run"}
+        <button type="submit" className={completed ? "button secondary" : "button"} aria-label={`Run: ${title}`} disabled={disabled || (!completed && !selected)}>
+          {pending ? "Submitting…" : busy ? run.status : completed ? "Re-run" : "Run"}
         </button>
       )}
     </form>
-    {unavailable && <p>{unavailable}</p>}
+    {unavailable && !completed && <p>{unavailable}</p>}
     {(result.error || run?.error) && <p className="error" role="alert">{result.error || run?.error}</p>}
     {result.message && !run && <p role="status">{result.message}</p>}
-    {run?.status === "Completed" && <div>
-      {run.sourceAuditId ? <details><summary>{run.recommendations?.length ?? 0} recommendations</summary>
-        {run.recommendations?.map((item, index) => <p key={index}><strong>{item.title}</strong> · {item.description}</p>)}
-      </details> : <details><summary>Lighthouse SEO {run.score ?? "—"}/100 · {run.findings?.length ?? 0} findings</summary>
-        {run.findings?.map((finding) => <p key={finding.id}>{finding.title}</p>)}
-      </details>}
-    </div>}
   </li>;
 }
 
@@ -62,25 +63,28 @@ export function ProjectChecklist({ project, workspace, audits, canRun, today, sc
   today: string;
   scheduled: Task[];
 }) {
-  const pageSpeedRuns = audits.filter((run) => !run.sourceAuditId);
+  const pageSpeedRuns = audits.filter((run) => !run.sourceAuditId && run.model !== "seo-audit");
   const completed = pageSpeedRuns.find(({ status }) => status === "Completed");
   const analysis = audits.find((run) => completed && run.sourceAuditId === completed.id);
+  const auditSteps = [{ title: "Desktop SEO audit", strategy: "desktop", Icon: Monitor }, { title: "Mobile SEO audit", strategy: "mobile", Icon: Smartphone }]
+    .map((step) => {
+      const runs = pageSpeedRuns.filter((run) => run.strategy === step.strategy);
+      return { ...step, audit: runs.find(({ status }) => status === "Queued" || status === "Running") ?? runs[0] };
+    });
+  const auditsComplete = auditSteps.filter(({ audit }) => audit?.status === "Completed").length + Number(analysis?.status === "Completed");
 
   return <>
     <AuditRefresh pending={audits.some(({ status }) => status === "Queued" || status === "Running")} />
-    <DailyProjectChecklist projectId={project.id} today={today} scheduled={scheduled} audits={audits}
+    <DailyProjectChecklist projectId={project.id} today={today} scheduled={scheduled} audits={audits} auditsComplete={auditsComplete}
       actions={<Link href={`/seo?project=${project.id}#audit-history-title`}>Audit history →</Link>}>
-      {([{ title: "Desktop SEO audit", strategy: "desktop", Icon: Monitor }, { title: "Mobile SEO audit", strategy: "mobile", Icon: Smartphone }]).map(({ title, strategy, Icon }) => {
-        const runs = pageSpeedRuns.filter((run) => run.strategy === strategy);
-        const audit = runs.find(({ status }) => status === "Queued" || status === "Running") ?? runs[0];
-        return <ChecklistStep key={strategy} title={title} Icon={Icon} run={audit} canRun={canRun} unavailable={!project.url ? "Add a website URL in project details." : undefined}
+      {auditSteps.map(({ title, strategy, Icon, audit }) =>
+        <ChecklistStep key={strategy} title={title} Icon={Icon} run={audit} canRun={canRun} unavailable={!project.url ? "Add a website URL in project details." : undefined}
         action={canRun ? (form) => {
           form.set("workspace", workspace);
           form.set("project", project.id);
           form.set("strategy", strategy);
           return runSeoAudit(form);
-        } : undefined} />;
-      })}
+        } : undefined} />)}
       <ChecklistStep key={completed?.id ?? "awaiting-audit"} title="Generate SEO recommendations with Claude" Icon={Sparkles} run={analysis} canRun={canRun}
         unavailable={!completed ? "Complete a desktop or mobile SEO audit to unlock this step." : analysis?.status === "Completed" ? "Run a new audit to generate updated recommendations." : undefined}
         action={canRun && completed && analysis?.status !== "Completed" ? (form) => {

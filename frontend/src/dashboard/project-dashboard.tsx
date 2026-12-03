@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Activity, BarChart3, CalendarDays, Check, ChevronRight, ClipboardList, Clock3, ExternalLink, FileText, FolderClosed, Gauge, Globe, Info, Layers, Link2, Monitor, Search, SlidersHorizontal, Sparkles, Square, Zap } from "lucide-react";
+import { useState } from "react";
+import { CalendarDays, Check, ClipboardList, Clock3, ExternalLink, FileText, Gauge, Info, Link2, Sparkles } from "lucide-react";
 import { Badge, NewRecord } from "@/components/records";
 import { useWorkspace } from "@/lib/organization-context";
 import { useLocalDate } from "@/lib/local-date";
 import { isOpenTask, isOverdueTask } from "@/tasks/task-view";
-import { displayDate, type Project } from "@contracts/workspace";
+import type { Project } from "@contracts/workspace";
 import type { SeoRecommendation } from "@contracts/engines";
 import { ProjectChecklist } from "./project-checklist";
 import { DailyProjectChecklist } from "./daily-project-checklist";
@@ -17,21 +18,24 @@ export type ProjectAudit = {
   sourceAuditId: string | null; recommendations: SeoRecommendation[] | null; day: string | null;
   findings: { id: string; title: string }[];
   error: string | null;
+  model: string | null;
+  finishedAt: string | null;
 };
 
 export function ProjectDashboard({ project, audits }: { project: Project; audits: ProjectAudit[] }) {
   const { organization, clients, tasks, members, scope, active } = useWorkspace();
   const today = useLocalDate(organization.region.timezone);
+  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const client = clients.find(({ id }) => id === project.clientId);
   const manager = members.find(({ id }) => id === client?.accountManagerId);
   const projectTasks = tasks.filter(({ projectId }) => projectId === project.id);
   const open = projectTasks.filter(isOpenTask);
   const scheduled = today ? open.filter(({ due }) => due && due >= today).sort((a, b) => a.due.localeCompare(b.due)) : [];
-  const upcoming = scheduled.slice(0, 5);
-  const completedAudits = audits.filter((run) => !run.sourceAuditId && run.status === "Completed" && run.score !== null);
+  const pageSpeed = audits.filter((run) => !run.sourceAuditId && run.model !== "seo-audit");
+  const completedAudits = pageSpeed.filter((run) => run.status === "Completed" && run.score !== null);
   const latest = completedAudits[0];
-  const currentAudit = audits.find((run) => !run.sourceAuditId && (run.status === "Running" || run.status === "Queued"))
-    ?? audits.find((run) => !run.sourceAuditId);
+  const deviceRuns = pageSpeed.filter((run) => run.strategy === device);
+  const currentAudit = deviceRuns.find((run) => run.status === "Running" || run.status === "Queued") ?? deviceRuns[0];
   const auditStatus = currentAudit?.status;
   const auditBusy = auditStatus === "Queued" || auditStatus === "Running";
   const auditScore = auditStatus === "Completed" ? currentAudit?.score : null;
@@ -42,8 +46,12 @@ export function ProjectDashboard({ project, audits }: { project: Project; audits
   ];
   const projectHost = project.url?.replace(/^https?:\/\//i, "").replace(/\/$/, "");
   const history = latest ? completedAudits.filter((run) => run.strategy === latest.strategy).slice(0, 7).reverse() : [];
-  const recommendations = audits.find((run) => run.sourceAuditId && run.status === "Completed")?.recommendations ?? [];
+  const recentScores = history.map((run) => run.score).filter((score): score is number => score !== null);
+  const scoreStable = recentScores.length > 1 && recentScores.every((score) => score === recentScores[0]);
   const month = today.slice(0, 7);
+  const monthAudits = completedAudits.filter((run) => (run.finishedAt ?? run.day ?? "").startsWith(month)).length;
+  const failing = currentAudit?.findings?.length ?? 0;
+  const recommendations = audits.find((run) => run.sourceAuditId && run.status === "Completed")?.recommendations ?? [];
   const monthLabel = month && new Intl.DateTimeFormat("en", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
   const monthly = month ? projectTasks.filter(({ due }) => due.startsWith(month)) : [];
   const deliverables = [...new Set(monthly.map(({ category }) => category))].map((category) => ({
@@ -52,7 +60,9 @@ export function ProjectDashboard({ project, audits }: { project: Project; audits
   }));
   const canUseSeo = scope.modules.includes("seo");
   const seoHref = `/seo?project=${project.id}`;
-  const done = deliverables.reduce((sum, row) => sum + row.done, 0);
+  const ringRadius = 52;
+  const ringLength = 2 * Math.PI * ringRadius;
+  const ringValue = auditScore ?? (auditBusy ? 29 : 0);
   const points = history.map((run, index) => ({
     x: history.length === 1 ? 174 : 28 + index * 292 / (history.length - 1),
     y: 88 - (run.score ?? 0) * .8,
@@ -60,11 +70,12 @@ export function ProjectDashboard({ project, audits }: { project: Project; audits
   const trend = points.map(({ x, y }) => `${x},${y}`).join(" ");
   return <div className="project-dashboard">
     <section className="panel project-banner">
-      <span className="project-dashboard-icon"><FolderClosed aria-hidden="true" /></span>
+      <span className="project-dashboard-icon" aria-hidden="true">{project.name.slice(0, 2).toUpperCase()}</span>
       <div className="project-banner-copy"><h1>{project.name}</h1><Badge value={project.status} />
         <p>{project.url && <a href={project.url} target="_blank" rel="noreferrer"><Link2 size={13} aria-hidden="true" />{project.url.replace(/^https?:\/\//i, "")}</a>}
           {client && <> <span aria-hidden="true">·</span> <Link href={`/clients/${client.id}`}>{client.name}</Link></>}</p></div>
-      <div className="project-banner-meta"><small>Account manager</small><strong className="project-chip">{manager?.name ?? "Unassigned"}</strong></div>
+      <div className="project-banner-meta"><small>Account manager</small>{manager ? <strong className="project-chip">{manager.name}</strong>
+        : <Link className="project-chip" href={`/clients/${project.clientId}`}>+ Assign</Link>}</div>
       <div className="project-banner-meta"><small>Reporting month</small><strong className="project-chip"><CalendarDays size={14} aria-hidden="true" />{monthLabel || "—"}</strong></div>
       <Link className="button secondary" href={`/projects/${project.id}`}>Project details</Link>
     </section>
@@ -75,51 +86,65 @@ export function ProjectDashboard({ project, audits }: { project: Project; audits
         { label: "In review", value: projectTasks.filter(({ status }) => status === "In review").length, Icon: Check, tone: "purple" },
         { label: "Lighthouse SEO", value: latest ? `${latest.score}/100` : "—", Icon: Gauge, tone: "green" },
       ].map(({ label, value, Icon, tone }) => <div className="panel project-dashboard-metric" key={label}>
-        <span className="project-dashboard-icon" data-tone={tone}><Icon aria-hidden="true" /></span><div><strong>{value}</strong><p>{label}</p></div>
+        <span className="project-dashboard-icon" data-tone={tone}><Icon aria-hidden="true" /></span><div><strong>{value}</strong><p>{label}</p>
+          <small data-good={label !== "Lighthouse SEO" ? value === 0 || label === "Open tasks" : scoreStable}>{label === "Open tasks" ? "All in checklist below"
+            : label === "Overdue" ? (value === 0 ? "Nothing past due" : "Past due date")
+            : label === "In review" ? (value === 0 ? "No tasks waiting" : "Awaiting review")
+            : !latest ? "No completed audits" : scoreStable ? `↑ Stable vs. last ${recentScores.length} audits` : "Latest completed audit"}</small></div>
       </div>)}
     </div>
     {canUseSeo
       ? <div className="project-checklist-layout">
         <ProjectChecklist key={project.id} project={project} workspace={active.id} audits={audits} today={today} scheduled={scheduled} canRun={active.role !== "Viewer"} />
-        <section className="panel project-dashboard-tile project-audit-card">
+        <section className="panel project-dashboard-tile project-audit-card" id="project-lighthouse">
           <header className="project-audit-heading">
-            <span className="project-dashboard-icon"><Gauge aria-hidden="true" /></span>
             <div>
-              <span className="project-audit-status" data-status={auditStatus}>{auditStatus === "Running" ? "Running now" : auditStatus ?? "Ready to run"}</span>
-              <h2>Lighthouse SEO check</h2>
-              <p>{auditBusy ? "Running a Lighthouse audit" : "Lighthouse audit"}{projectHost && ` for ${projectHost}`}</p>
+              <h2><Gauge aria-hidden="true" />Lighthouse SEO check</h2>
+              <p>Latest audit for {projectHost || "this project"}{currentAudit?.finishedAt && ` · ${new Intl.DateTimeFormat("en-GB", {
+                day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: organization.region.timezone || "UTC",
+              }).format(new Date(currentAudit.finishedAt))}`}</p>
             </div>
+            <Badge value={auditStatus ?? "Not run"} />
           </header>
+          <div className="project-audit-devices" role="group" aria-label="Lighthouse device">
+            <button type="button" aria-pressed={device === "desktop"} onClick={() => setDevice("desktop")}>Desktop</button>
+            <button type="button" aria-pressed={device === "mobile"} onClick={() => setDevice("mobile")}>Mobile</button>
+          </div>
           <div className="project-audit-body">
-            <div className="project-audit-ring" data-running={auditBusy} style={{ background: `conic-gradient(var(--accent) ${auditScore ?? (auditBusy ? 29 : 0)}%, #e8eef9 0)` }}>
-              <strong>{auditScore != null ? `${auditScore}%` : auditBusy ? "…" : "—"}</strong>
+            <div className="project-audit-ring" data-running={auditBusy} role="img" aria-label={auditScore != null ? `Lighthouse score ${auditScore} out of 100` : "Lighthouse score unavailable"}>
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle cx="60" cy="60" r={ringRadius} fill="none" stroke="#e7eef6" strokeWidth="10" />
+                <circle cx="60" cy="60" r={ringRadius} fill="none" stroke={auditScore != null ? "#22c55e" : "var(--accent)"} strokeWidth="10" strokeLinecap="round"
+                  strokeDasharray={`${ringLength} ${ringLength}`} strokeDashoffset={ringLength * (1 - ringValue / 100)} transform={`rotate(${-54 + (100 - ringValue) * 3.6} 60 60)`} />
+              </svg>
+              <strong>{auditScore ?? (auditBusy ? "…" : "—")}{auditScore != null && <small>out of 100</small>}</strong>
             </div>
             <ol className="project-audit-stages" aria-live="polite">
               {auditStages.map(({ label, done, active }) => <li key={label} data-done={done} data-active={active} aria-current={active ? "step" : undefined}>
-                <span aria-hidden="true">{done && <Check size={10} />}</span>{label}
+                <span aria-hidden="true">{done && <Check size={12} strokeWidth={3} />}</span>{label}
               </li>)}
             </ol>
           </div>
           <dl className="project-audit-meta">
-            <div><dt><Globe aria-hidden="true" />Website</dt><dd>{project.url ? <a href={project.url} target="_blank" rel="noreferrer">{projectHost} <ExternalLink size={12} aria-hidden="true" /></a> : "—"}</dd></div>
-            <div><dt><Monitor aria-hidden="true" />Device</dt><dd>{currentAudit?.strategy ?? "Desktop"}</dd></div>
-            <div><dt><SlidersHorizontal aria-hidden="true" />Mode</dt><dd>Lighthouse via PageSpeed Insights</dd></div>
-            <div><dt><Clock3 aria-hidden="true" />Status</dt><dd>{auditStatus ?? "Not run"}</dd></div>
+            <div><dt>Website</dt><dd>{project.url ? <a href={project.url} target="_blank" rel="noreferrer">{projectHost} <ExternalLink size={12} aria-hidden="true" /></a> : "—"}</dd></div>
+            <div><dt>Device</dt><dd>{device === "desktop" ? "Desktop" : "Mobile"}</dd></div>
+            <div><dt>Mode</dt><dd>Lighthouse via PageSpeed Insights</dd></div>
+            <div><dt>Findings</dt><dd>{auditStatus === "Completed" ? `${failing} failing audit${failing === 1 ? "" : "s"}` : "—"}</dd></div>
           </dl>
-          <div className="project-audit-notice"><Info size={17} aria-hidden="true" />
-            <p>{currentAudit?.error || (auditBusy ? "You can continue working. This panel updates while the audit runs." : auditStatus === "Completed"
-              ? <Link href={`${seoHref}#audit-history-title`}>View audit history →</Link>
-              : "Select Desktop SEO audit in the checklist to get started.")}</p>
-          </div>
+          {currentAudit?.error && <div className="project-audit-notice"><Info size={17} aria-hidden="true" /><p>{currentAudit.error}</p></div>}
+          <Link className="button secondary project-audit-report-link" href={`${seoHref}#full-seo-report`}>View full report</Link>
+          <footer><small>{monthAudits} audit{monthAudits === 1 ? "" : "s"} this month</small>
+            <Link href={`${seoHref}#audit-history-title`}>View audit history →</Link></footer>
         </section>
       </div>
       : <DailyProjectChecklist key={project.id} projectId={project.id} today={today} scheduled={scheduled} />}
     <div className="project-dashboard-grid">
       <section className="panel project-dashboard-tile"><header><h2><ClipboardList aria-hidden="true" />Monthly deliverables</h2>{monthLabel && <small className="project-chip">{monthLabel}</small>}</header>
         {deliverables.length ? <ul>{deliverables.map(({ category, done, total }) => <li className="project-deliverable" key={category}>
-          <span><FileText aria-hidden="true" />{category}</span><progress value={done} max={total} aria-label={`${category} completion`} /><small>{done} / {total}</small>
+          <span><FileText aria-hidden="true" />{category}</span><progress value={done} max={total} aria-label={`${category} completion`} /><small>{done} of {total} delivered</small>
         </li>)}</ul> : <p>No tasks are due this month.</p>}
-        <footer>{monthly.length > 0 && <small>{monthly.length - done} remaining · {Math.round(done / monthly.length * 100)}% completed</small>}<Link href="/tasks">View tasks →</Link></footer>
+        <div className="project-deliverable-empty"><p>No other deliverables planned this month.</p>
+          <NewRecord kind="task" projectId={project.id} label="Add deliverable" className="project-add-deliverable" /></div>
       </section>
       <section className="panel project-dashboard-tile"><header><h2>Marketing performance (SEO)</h2>{canUseSeo && <Link className="project-chip" href={seoHref}>SEO overview</Link>}</header>
         {history.length ? <><div className="project-seo-stats">
@@ -140,35 +165,10 @@ export function ProjectDashboard({ project, audits }: { project: Project; audits
           </g>)}
         </svg></> : <p>{canUseSeo ? "Run a PageSpeed audit to see the project’s Lighthouse score." : "SEO is disabled for this workspace."}</p>}
       </section>
-      <section className="panel project-dashboard-tile"><header><h2><Sparkles size={17} aria-hidden="true" /> AI recommendations</h2></header>
-        {recommendations.length ? <ul>{recommendations.slice(0, 3).map((item, index) => <li className="project-icon-row" key={index}><Sparkles aria-hidden="true" /><div><strong>{item.title}</strong><p>{item.taskId ? "SEO task created" : item.description}</p></div></li>)}</ul>
+      <section className="panel project-dashboard-tile" id="project-recommendations"><header><h2><Sparkles size={17} aria-hidden="true" /> AI recommendations</h2>
+        {canUseSeo && recommendations.length > 0 && <Link href={`${seoHref}#claude-analysis-title`}>View all {recommendations.length} →</Link>}</header>
+        {recommendations.length ? <ul>{recommendations.slice(0, 3).map((item, index) => <li className="project-icon-row project-recommendation" key={index}><span aria-hidden="true">{index + 1}</span><div><strong>{item.title}</strong><p>{item.description}</p>{item.taskId && <Badge value="Task created" />}</div></li>)}</ul>
           : <p>No saved Claude recommendations for this project.</p>}
-        {canUseSeo && <footer><Link href={`${seoHref}#claude-analysis-title`}>View all recommendations →</Link></footer>}
-      </section>
-      <section className="panel project-dashboard-tile"><header><h2><CalendarDays size={17} aria-hidden="true" /> Upcoming work</h2></header>
-        {upcoming.length ? <ul>{upcoming.map((task) => <li className="project-task-row" key={task.id}><span><Square size={13} aria-hidden="true" />{task.title}</span><small className="project-chip">{displayDate(task.due)}</small></li>)}</ul>
-          : <p>No upcoming tasks with deadlines.</p>}
-        <footer><Link href={`/calendar?client=${project.clientId}`}>View calendar →</Link></footer>
-      </section>
-      <section className="panel project-dashboard-tile"><header><h2><Layers aria-hidden="true" />Marketing tools</h2></header>
-        {scope.modules.length ? <ul>{scope.modules.map((key) => <li className="project-task-row project-icon-row" key={key}>
-          <Link href={key === "seo" ? seoHref : `/${key}`}><Layers size={15} aria-hidden="true" />{key === "seo" ? "SEO" : key.charAt(0).toUpperCase() + key.slice(1)}<ChevronRight size={13} aria-hidden="true" /></Link>
-          <Badge value="Active" />
-        </li>)}</ul> : <p>No marketing tools available.</p>}
-      </section>
-      <section className="panel project-dashboard-tile"><header><h2><Zap aria-hidden="true" />Quick actions</h2></header>
-        <div className="project-quick-actions">
-          {canUseSeo && active.role !== "Viewer" && <Link className="button secondary" href={`${seoHref}#seo-audit`}><Search size={16} aria-hidden="true" />Run audit</Link>}
-          <NewRecord kind="task" projectId={project.id} className="button secondary" />
-          {client && <Link className="button secondary" href={`/clients/${client.id}?tab=knowledge`}><FileText size={16} aria-hidden="true" />Knowledge Base</Link>}
-          <Link className="button secondary" href="/reports"><BarChart3 aria-hidden="true" />Open reports</Link>
-        </div>
-      </section>
-      <section className="panel project-dashboard-tile project-dashboard-activity"><header><h2><Activity size={17} aria-hidden="true" /> Recent activity</h2>
-        {canUseSeo && <Link href={`${seoHref}#audit-history-title`}>Audit history</Link>}</header>
-        {audits.length ? <ul className="project-activity-timeline">{audits.slice(0, 5).map((run) => <li className="project-task-row" data-status={run.status} key={run.id}>
-          <div><strong>{run.sourceAuditId ? "Claude analysis" : "PageSpeed audit"}</strong><p>{run.status} · {run.strategy}</p></div><small>{run.day ?? "—"}</small>
-        </li>)}</ul> : <p>No recent audit activity.</p>}
       </section>
     </div>
   </div>;

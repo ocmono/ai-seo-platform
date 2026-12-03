@@ -17,7 +17,7 @@
 .mkt-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .mkt-main, .mkt-side, .mkt-stats { display: grid; gap: 16px; }
 .mkt-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.mkt-stat, .mkt-panel { background: white; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 1px 2px #15234108; }
+.mkt-stat, .mkt-panel { background: white; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--card-shadow); }
 .mkt-stat { gap: 12px; padding: 16px; }
 .mkt-stat strong { display: block; color: var(--ink); font-size: 28px; letter-spacing: -.04em; line-height: 1.1; }
 .mkt-stat small { display: block; margin-top: 4px; }

@@ -10,7 +10,7 @@ import { lockPolicy, reserveEngineRequest } from "@api/tenancy/policies";
 import { requireProjectModule } from "@api/tenancy/workspace-scope";
 import type { PageAuditInput, SeoFinding } from "@contracts/engines";
 import { knowledgeFields, type ClientKnowledge } from "@contracts/client-profile";
-import { analyzeSeo } from "@engines/claude-seo";
+import { analyzeSeo, runFullSeoAudit } from "@engines/claude-seo";
 
 try { loadEnvFile(".env.local"); } catch (error) {
   if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -36,8 +36,8 @@ async function claim() {
     if (!job) return null;
     job.attempts += 1;
     await connection.execute(
-      `UPDATE seo_audit_runs SET status = 'Running', attempts = ?, lease_until = UTC_TIMESTAMP(3) + INTERVAL 90 SECOND
-       WHERE id = ?`, [job.attempts, job.id]);
+      `UPDATE seo_audit_runs SET status = 'Running', attempts = ?, lease_until = UTC_TIMESTAMP(3) + INTERVAL ? SECOND
+       WHERE id = ?`, [job.attempts, job.claude_model === "seo-audit" ? 20 * 60 : job.claude_model ? 180 : 90, job.id]);
     return job;
   });
 }
@@ -51,7 +51,6 @@ async function run(job: Job) {
       if (!policy.seoEnabled) throw new InputError("SEO is disabled in Organization settings.");
       if (job.claude_model && !policy.aiEnabled) throw new InputError("AI is disabled in Organization settings.");
       const credential = await getCredential(connection, job.workspace_id, job.claude_model ? "Anthropic" : "PageSpeed", policy.allowSharedCredentials);
-      if (job.claude_model && !credential) throw new InputError("Configure an Anthropic API key in Organization settings.");
       let clientContext: ClientKnowledge | undefined;
       if (job.claude_model) {
         const [[client]] = await connection.execute<(RowDataPacket & { knowledge: ClientKnowledge | null })[]>(
@@ -66,8 +65,10 @@ async function run(job: Job) {
       await reserveEngineRequest(connection, { organizationId: job.workspace_id }, policy);
       return { key: credential, clientContext };
     });
-    outcome = job.claude_model
-      ? await analyzeSeo(job.claude_model, key!, { score: job.score, findings: job.findings }, clientContext)
+    outcome = job.claude_model === "seo-audit"
+      ? await runFullSeoAudit(job.url)
+      : job.claude_model
+      ? await analyzeSeo(job.claude_model, key, { score: job.score, findings: job.findings }, clientContext)
       : await runEngine("seo.audit.page", job, key);
   } catch (error) {
     if (!(error instanceof InputError)) throw error;
@@ -84,13 +85,15 @@ async function run(job: Job) {
     return;
   }
   const recommendations = outcome.ok && Array.isArray(outcome.result) ? outcome.result : null;
-  const audit = outcome.ok && !Array.isArray(outcome.result) ? outcome.result : null;
+  const report = outcome.ok && typeof outcome.result === "string" ? outcome.result : null;
+  const audit = outcome.ok && outcome.result && typeof outcome.result === "object" && !Array.isArray(outcome.result) ? outcome.result : null;
   await database().execute(
-    `UPDATE seo_audit_runs SET status = ?, score = ?, findings = ?, recommendations = ?, error = ?,
+    `UPDATE seo_audit_runs SET status = ?, score = ?, findings = ?, recommendations = ?, report = ?, error = ?,
      finished_at = UTC_TIMESTAMP(3), lease_until = NULL
      WHERE id = ? AND attempts = ? AND status = 'Running'`,
     [outcome.ok ? "Completed" : "Failed", audit?.score ?? null, JSON.stringify(audit?.findings ?? []),
-      recommendations ? JSON.stringify(recommendations) : null, outcome.ok ? null : outcome.error.message, job.id, job.attempts]);
+      recommendations ? JSON.stringify(recommendations) : null, report,
+      outcome.ok ? null : outcome.error.message.slice(0, 500), job.id, job.attempts]);
 }
 
 let stopping = false;

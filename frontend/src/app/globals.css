@@ -8,6 +8,7 @@
   --accent: #2459d9;
   --surface: #fff;
   --canvas: #f4f7fc;
+  --card-shadow: 0 1px 2px rgb(15 23 42 / 9%), 0 4px 12px rgb(15 23 42 / 4%);
   --workspace-gutter: 20px;
 }
 
@@ -100,7 +101,7 @@ main { padding: var(--workspace-gutter); }
 .orbit-art b:nth-of-type(2) { left: 72%; top: 35%; }
 .orbit-art b:nth-of-type(3) { left: 55%; top: 52%; width: 16px; height: 16px; }
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin: 19px 0; }
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; min-width: 0; box-shadow: 0 2px 4px #1b345905; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; min-width: 0; box-shadow: var(--card-shadow); }
 .metric { position: relative; padding: 15px 17px; display: grid; gap: 3px; color: var(--muted); }
 .metric:hover { text-decoration: none; border-color: #8eacfa; }
 .metric strong { color: var(--ink); font-size: 29px; line-height: 1.16; letter-spacing: -.06em; margin-top: 6px; }
@@ -172,6 +173,8 @@ input, select, textarea { display: block; width: 100%; min-width: 0; border: 1px
 .dialog form label { text-align: left !important; justify-items: start; }
 .dialog h2 { font-size: 23px; }
 .dialog-actions { display: flex; justify-content: end; gap: 8px; margin-top: 5px; }
+.dialog .dialog-actions .button { width: auto; min-height: 39px; padding: 8px 14px; flex-direction: row; white-space: nowrap; color: white; background: var(--accent); }
+.dialog .dialog-actions .button.secondary { color: var(--ink); background: white; border-color: var(--line); }
 .form-grid, .integration-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .error { color: #a12846; }
 .integration { padding: 18px; }

@@ -1,15 +1,8 @@
-"use client";
+import UsagePage from "./usage-page";
 
-import Link from "next/link";
-import { PageHeading } from "@/components/records";
-import { useWorkspace } from "@/lib/organization-context";
+// Prefetch validation has no session, and the workspace layout redirects to sign-in.
+export const instant = false;
 
 export default function Page() {
-  const { active, organization } = useWorkspace();
-  return <><PageHeading title="Usage & Budgets" description={active.name} />
-    <section className="panel integration"><h2>Monthly engine requests</h2>
-      <p>{organization.monthlyUsed} used · {organization.policy.monthlyEngineLimit ?? "No limit"}{organization.policy.monthlyEngineLimit !== null && " allowed"}</p>
-      {active.role === "Admin" && <Link href="/settings/organization">Manage request limit</Link>}
-    </section>
-  </>;
+  return <UsagePage />;
 }

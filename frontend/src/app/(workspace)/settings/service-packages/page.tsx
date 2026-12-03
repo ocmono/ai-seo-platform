@@ -28,6 +28,9 @@ async function Packages() {
   return <ServicePackages workspace={id} currency={workspace.data.organization.region.currency ?? "USD"} packages={packages} assignments={assignments} />;
 }
 
+// Prefetch validation has no session, and the workspace layout redirects to sign-in.
+export const instant = false;
+
 export default function Page() {
   return <Suspense fallback={<p role="status">Loading service packages…</p>}><Packages /></Suspense>;
 }

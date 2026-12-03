@@ -1,0 +1,35 @@
+.seo-report-library.seo-report-card {
+  gap: 14px;
+  padding: clamp(14px, 2vw, 22px);
+  border: 1px solid #e6ebf3;
+  border-radius: 13px;
+  background: var(--surface);
+}
+
+.seo-report-library > .seo-tile-heading {
+  align-items: center;
+  padding-bottom: 4px;
+}
+
+.seo-report-library > .seo-tile-heading h2 {
+  font-size: 19px;
+}
+
+.seo-report-library .seo-report-reader,
+.seo-report-library .seo-crawl-card {
+  border-color: #e6ebf3;
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+
+.seo-report-library .seo-report-reader > summary {
+  padding: 13px 15px;
+  border-radius: inherit;
+  overflow-wrap: anywhere;
+}
+
+.seo-report-library .seo-report-reader[open] > summary,
+.seo-report-library .seo-report-reader > summary:hover {
+  background: #f6f8fc;
+}

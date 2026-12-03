@@ -22,7 +22,8 @@ async function Overview() {
     await resolveOrganization(connection, user.id, workspace.active.id, "read");
     if (!workspace.scope.modules.includes("seo")) return [];
     const [rows] = await connection.execute<(RowDataPacket & ProjectAudit)[]>(
-      `SELECT id, strategy, score, status, source_audit_id AS sourceAuditId, recommendations, findings, error,
+      `SELECT id, strategy, score, status, source_audit_id AS sourceAuditId, claude_model AS model, recommendations, findings, error,
+        DATE_FORMAT(finished_at, '%Y-%m-%dT%H:%i:%sZ') AS finishedAt,
         DATE_FORMAT(COALESCE(finished_at, created_at), '%Y-%m-%d') AS day
        FROM seo_audit_runs WHERE workspace_id = ? AND project_id = ?
        ORDER BY COALESCE(finished_at, created_at) DESC, id DESC LIMIT 25`, [workspace.active.id, project.id]);

@@ -35,6 +35,9 @@ async function Details({ clientId }: { clientId: string }) {
   return <ClientDetail id={clientId} detail={detail} />;
 }
 
+// Prefetch validation has no session, and the workspace layout redirects to sign-in.
+export const instant = false;
+
 export default function Page({ params }: PageProps<"/clients/[clientId]">) {
   return <Suspense fallback={<p role="status">Loading client…</p>}>
     {params.then(({ clientId }) => <Details clientId={clientId} />)}

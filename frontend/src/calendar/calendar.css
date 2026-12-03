@@ -25,7 +25,7 @@
 .cal-views button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 5px 10px; border-radius: 7px; font-weight: 650; }
 .cal-views button:hover { background: #eef4ff; }
 .cal-views button[aria-pressed="true"], .cal-due-filters button[aria-pressed="true"] { background: var(--cal-blue); color: white; }
-.cal-panel, .cal-side-panel { border-color: var(--cal-border); border-radius: 11px; box-shadow: 0 2px 5px #1b34590d; }
+.cal-panel, .cal-side-panel { border-color: var(--cal-border); border-radius: 11px; box-shadow: var(--card-shadow); }
 .cal-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px; }
 .cal-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .cal-navigation .button { min-height: 34px; padding: 5px 10px; border-color: var(--cal-border); }

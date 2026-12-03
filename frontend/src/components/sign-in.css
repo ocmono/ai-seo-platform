@@ -8,7 +8,7 @@
 .auth-card {
   width: min(100%, 440px);
   padding: clamp(22px, 5vw, 36px);
-  box-shadow: 0 12px 36px #15234112;
+  box-shadow: var(--card-shadow);
 }
 
 .auth-brand {

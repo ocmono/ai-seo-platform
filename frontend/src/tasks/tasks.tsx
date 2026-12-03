@@ -28,12 +28,14 @@ export function TaskList({ tasks }: { tasks: Task[] }) {
 }
 
 export function Tasks() {
-  const rawView = useSearchParams().get("view");
+  const query = useSearchParams();
+  const rawView = query.get("view");
+  const taskId = query.get("task") ?? "";
   const view = rawView === "open" || rawView === "overdue" ? rawView : "";
-  return <FilteredTasks key={view} view={view} />;
+  return <FilteredTasks key={`${view}:${taskId}`} view={view} taskId={taskId} />;
 }
 
-function FilteredTasks({ view }: { view: "" | "open" | "overdue" }) {
+function FilteredTasks({ view, taskId }: { view: "" | "open" | "overdue"; taskId: string }) {
   const { clients, projects, tasks, members, organization } = useWorkspace();
   const today = useLocalDate(organization.region.timezone);
   const router = useRouter();
@@ -43,7 +45,7 @@ function FilteredTasks({ view }: { view: "" | "open" | "overdue" }) {
   const [status, setStatus] = useState("");
   const [assignee, setAssignee] = useState("");
   const scopedProjects = projects.filter((item) => !client || item.clientId === client);
-  const results = tasks.filter((item) => scopedProjects.some((candidate) => candidate.id === item.projectId) &&
+  const results = tasks.filter((item) => (!taskId || item.id === taskId) && scopedProjects.some((candidate) => candidate.id === item.projectId) &&
     (!project || project === item.projectId) && (!status || status === item.status) &&
     (!assignee || (item.assigneeId || "unassigned") === assignee) &&
     (view === "open" ? isOpenTask(item) : view === "overdue" ? isOverdueTask(item, today) : true));
@@ -56,6 +58,6 @@ function FilteredTasks({ view }: { view: "" | "open" | "overdue" }) {
       <Filter label="Project" value={project} onChange={setProject} items={scopedProjects.map((item) => ({ value: item.id, label: item.name }))} />
       <Filter label="Status" value={status} onChange={setStatus} items={options(taskStatuses)} />
       <Filter label="Assignee" value={assignee} onChange={setAssignee} items={[...members.map((member) => ({ value: member.id, label: member.name })), { value: "unassigned", label: "Unassigned" }]} />
-      {(client || project || status || assignee || view) && <button className="button secondary" onClick={() => { setClient(""); setProject(""); setStatus(""); setAssignee(""); setView(""); }}>Clear filters</button>}
+      {(client || project || status || assignee || view || taskId) && <button className="button secondary" onClick={() => { setClient(""); setProject(""); setStatus(""); setAssignee(""); setView(""); }}>Clear filters</button>}
     </div><TaskList tasks={results} /></section></>;
 }

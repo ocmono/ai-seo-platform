@@ -209,6 +209,7 @@ CREATE TABLE IF NOT EXISTS seo_audit_runs (
   claude_model VARCHAR(120) NULL,
   source_audit_id CHAR(36) NULL,
   recommendations JSON NULL,
+  report MEDIUMTEXT NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   score TINYINT UNSIGNED NULL,
   findings JSON NOT NULL,
