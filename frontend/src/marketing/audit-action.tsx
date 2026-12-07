@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { createFindingTask, createRecommendationTask, queueClaudeAnalysis } from "@/app/(workspace)/seo/actions";
+import { createFindingTask, createRecommendationTask, dispatchSeoAction } from "@/app/(workspace)/seo/actions";
 import { useWorkspace } from "@/lib/organization-context";
 
 export function FindingTaskAction({ workspace, audit, finding }: { workspace: string; audit: string; finding: string }) {
@@ -30,10 +30,11 @@ export function FindingTaskAction({ workspace, audit, finding }: { workspace: st
 export function AuditAction({ workspace, audit, recommendation, choices }: {
   workspace: string; audit: string; recommendation?: number; choices?: { id: string; label: string }[];
 }) {
-  const action = recommendation === undefined ? queueClaudeAnalysis : createRecommendationTask;
+  const action = recommendation === undefined ? dispatchSeoAction : createRecommendationTask;
   const [result, submit, pending] = useActionState((_: { error: string; message?: string }, form: FormData) => action(form), { error: "" });
   return <form action={submit}>
     <input type="hidden" name="workspace" value={workspace} />
+    {recommendation === undefined && <input type="hidden" name="intent" value="recommendations" />}
     {choices ? <label>Completed PageSpeed audit<select name="audit" defaultValue={audit}>
       {choices.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
     </select></label> : <input type="hidden" name="audit" value={audit} />}

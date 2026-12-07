@@ -5,7 +5,7 @@ export type OrganizationPolicy = {
   monthlyEngineLimit: number | null;
 };
 
-export type CredentialProvider = "Anthropic" | "OpenAI" | "PageSpeed";
+export type CredentialProvider = "Anthropic" | "OpenAI" | "PageSpeed" | "Search Console";
 
 export type OrganizationSettings = {
   region: RegionalPreferences;

@@ -14,6 +14,26 @@
 .mkt-tabs a, .mkt-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink); font: inherit; font-weight: 650; text-decoration: none; }
 .mkt-tabs a[aria-current="page"], .mkt-tabs button[aria-current="page"] { background: #2459d9; border-color: #2459d9; color: white; }
 .mkt-tabs svg { width: 16px; height: 16px; }
+.content-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
+.content-tabs a { display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; color: var(--muted); border-bottom: 2px solid transparent; text-decoration: none; }
+.content-tabs a:hover, .content-tabs a[aria-current="page"] { color: #2459d9; }
+.content-tabs a[aria-current="page"] { border-color: #2459d9; font-weight: 650; }
+.content-create { position: relative; flex: none; }
+.content-create summary { display: flex; gap: 6px; list-style: none; cursor: pointer; }
+.content-create summary::-webkit-details-marker { display: none; }
+.content-create > div { position: absolute; inset: calc(100% + 6px) 0 auto auto; min-width: 190px; background: white; border: 1px solid var(--line); border-radius: 10px; padding: 5px; box-shadow: var(--card-shadow); z-index: 3; }
+.content-create > div button { display: block; width: 100%; text-align: left; color: var(--ink); background: none; border: 0; border-radius: 6px; padding: 8px 10px; font: inherit; cursor: pointer; }
+.content-create > div button:hover, .content-create > div button:focus-visible { background: #eef3ff; }
+.content-stat { display: grid; gap: 5px; text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
+.content-stat[aria-pressed="true"] { border-color: #2459d9; background: #f4f7ff; }
+.content-table th, .content-table td { font-size: 13px; }
+.content-table td:nth-child(7) { white-space: nowrap; }
+.content-open { min-height: 31px; padding: 4px 10px; }
+.content-text-button { border: 0; padding: 0; background: none; color: #2459d9; font: inherit; cursor: pointer; }
+.content-text-button:hover { text-decoration: underline; }
+.content-brief-dialog > .mkt-panel { border: 0; box-shadow: none; padding: 0; }
+.content-brief-dialog form { margin-top: 12px; }
+.content-brief-dialog .dialog-actions { justify-content: flex-start; margin-top: 4px; }
 .mkt-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .mkt-main, .mkt-side, .mkt-stats { display: grid; gap: 16px; }
 .mkt-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }

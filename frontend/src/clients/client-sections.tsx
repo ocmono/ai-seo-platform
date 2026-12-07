@@ -9,18 +9,20 @@ import { useWorkspace } from "@/lib/organization-context";
 import { TaskList } from "@/tasks/tasks";
 import { knowledgeFields, type ClientContact, type ClientKnowledge } from "@contracts/client-profile";
 import type { Client, Project } from "@contracts/workspace";
+import { ClientOverview } from "./client-overview";
 
 export const clientTabs = [
   ["overview", "Overview"], ["contacts", "Contacts"], ["projects", "Projects"], ["services", "Services"],
-  ["knowledge", "Knowledge Base"], ["tasks", "Tasks"], ["calendar", "Calendar"], ["assets", "Assets & Documents"],
+  ["knowledge", "Knowledge base"], ["tasks", "Tasks"], ["calendar", "Calendar"], ["assets", "Assets & documents"],
   ["integrations", "Integrations"], ["reports", "Reports"], ["activity", "Activity"],
 ] as const;
 
 export type ClientDetailData = {
   knowledge: ClientKnowledge; contacts: ClientContact[];
   activity: { id: string; description: string; created: string }[];
-  audits: { id: string; project: string; source: string; score: number | null; status: string }[];
+  audits: { id: string; project: string; source: string; strategy: string; score: number | null; status: string; recommendations: number; day: string }[];
   links: { id: string; kind: "asset" | "integration"; name: string; url: string }[];
+  since: string | null;
 };
 
 function ProfileForm({ id, operation, children, label = "Save changes" }: {
@@ -53,27 +55,23 @@ function ContactFields({ contact }: { contact?: ClientContact }) {
 export function ClientSections({ tab, client, projects, detail, archive }: {
   tab: typeof clientTabs[number][0]; client: Client; projects: Project[]; detail: ClientDetailData; archive: boolean;
 }) {
-  const { active, members, tasks } = useWorkspace();
+  const { active, tasks } = useWorkspace();
   const router = useRouter();
   const canWrite = active.role !== "Viewer";
   const projectIds = new Set(projects.map(({ id }) => id));
   const clientTasks = tasks.filter((task) => projectIds.has(task.projectId));
-  const manager = members.find(({ id }) => id === client.accountManagerId);
   const href = `/clients/${client.id}`;
+  const archiveDialog = archive && canWrite && client.status !== "Archived" && <dialog className="dialog" aria-labelledby="archive-client-heading"
+    ref={(element) => { if (element && !element.open) element.showModal(); }} onClose={() => router.replace(href)}>
+    <h2 id="archive-client-heading">Archive {client.name}?</h2>
+    <p>Archived clients stay available through the status filter. Their projects, tasks, and history are preserved.</p>
+    <ProfileForm id={client.id} operation="archive" label="Archive client" />
+    <form method="dialog" className="dialog-actions"><button className="button secondary">Close</button></form>
+  </dialog>;
   let content: ReactNode;
   switch (tab) {
     case "overview":
-      content = <><p>{client.industry || "Industry unspecified"} · {manager?.name ?? "No account manager"}</p>
-        <h3>Marketing objectives</h3><p className="client-note">{detail.knowledge.objectives || "No objectives recorded."}</p>
-        <Link href={`${href}?tab=knowledge`}>Open knowledge base</Link>
-        {canWrite && <ProfileForm id={client.id} operation="profile">
-          <label>Industry<input name="industry" maxLength={120} defaultValue={client.industry} /></label>
-          <label>Account manager<select name="manager" defaultValue={manager?.id ?? ""}>
-            <option value="">Unassigned</option>{members.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          </select></label>
-        </ProfileForm>}
-      </>;
-      break;
+      return <><ClientOverview client={client} projects={projects} detail={detail} />{archiveDialog}</>;
     case "contacts":
       content = canWrite ? <div className="client-stack">
         {detail.contacts.length === 0 && <p>No contacts added.</p>}
@@ -146,12 +144,6 @@ export function ClientSections({ tab, client, projects, detail, archive }: {
   return <section className="panel integration client-section">
     <h2>{clientTabs.find(([key]) => key === tab)?.[1]}</h2>
     {content}
-    {archive && canWrite && client.status !== "Archived" && <dialog className="dialog" aria-labelledby="archive-client-heading"
-      ref={(element) => { if (element && !element.open) element.showModal(); }} onClose={() => router.replace(href)}>
-      <h2 id="archive-client-heading">Archive {client.name}?</h2>
-      <p>Archived clients stay available through the status filter. Their projects, tasks, and history are preserved.</p>
-      <ProfileForm id={client.id} operation="archive" label="Archive client" />
-      <form method="dialog" className="dialog-actions"><button className="button secondary">Close</button></form>
-    </dialog>}
+    {archiveDialog}
   </section>;
 }

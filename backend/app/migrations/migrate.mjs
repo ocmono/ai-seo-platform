@@ -14,6 +14,11 @@ const connection = await mysql.createConnection({
 });
 try {
   await connection.query(schema);
+  const [[credentialProvider]] = await connection.execute(
+    "SELECT COLUMN_TYPE AS type FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'organization_credentials' AND column_name = 'provider'");
+  if (!credentialProvider.type.includes("'Search Console'")) {
+    await connection.query("ALTER TABLE organization_credentials MODIFY provider ENUM('Anthropic', 'OpenAI', 'PageSpeed', 'Search Console') NOT NULL");
+  }
   const columns = [
     ["organization_policies", "platform_seo_enabled", "BOOLEAN NOT NULL DEFAULT TRUE"],
     ["organization_policies", "platform_ai_enabled", "BOOLEAN NOT NULL DEFAULT TRUE"],
@@ -42,8 +47,21 @@ try {
     ["seo_audit_runs", "created_at", "DATETIME(3) NULL"],
     ["seo_audit_runs", "claude_model", "VARCHAR(120) NULL"],
     ["seo_audit_runs", "source_audit_id", "CHAR(36) NULL"],
+    ["seo_audit_runs", "verification_source_id", "CHAR(36) NULL"],
+    ["seo_audit_runs", "verification_task_id", "CHAR(36) NULL"],
+    ["seo_audit_runs", "verification_check", "VARCHAR(100) NULL"],
+    ["seo_audit_runs", "verification_result", "VARCHAR(24) NULL"],
+    ["seo_audit_runs", "scheduled_for", "DATETIME(3) NULL"],
     ["seo_audit_runs", "recommendations", "JSON NULL"],
     ["seo_audit_runs", "report", "MEDIUMTEXT NULL"],
+    ["content_articles", "submitted_at", "DATETIME(3) NULL"],
+    ["content_articles", "planned_publish_date", "DATE NULL"],
+    ["content_articles", "wordpress_post_id", "BIGINT UNSIGNED NULL"],
+    ["content_articles", "wordpress_site", "VARCHAR(512) NULL"],
+    ["content_articles", "meta_title", "VARCHAR(60) NOT NULL DEFAULT ''"],
+    ["content_articles", "meta_description", "VARCHAR(160) NOT NULL DEFAULT ''"],
+    ["content_articles", "url_slug", "VARCHAR(120) NOT NULL DEFAULT ''"],
+    ["tasks", "content_type", "VARCHAR(20) NULL"],
   ];
   for (const [table, column, definition] of columns) {
     const [found] = await connection.execute(

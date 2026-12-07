@@ -4,10 +4,12 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, Cloud, FileImage, Globe, HardDrive, Link2, Search, Sparkles, X } from "lucide-react";
-import { configureIntegration, loadModels, runSeoAudit, saveEngine, testEngine } from "@/app/(workspace)/settings/integrations/actions";
+import { configureIntegration, loadModels, saveEngine, testEngine } from "@/app/(workspace)/settings/integrations/actions";
+import { dispatchSeoAction } from "@/app/(workspace)/seo/actions";
 import { aiProviders, seoStrategies, type EngineResult, type EngineSettings } from "@contracts/engines";
 import { Badge, PageHeading } from "@/components/records";
 import { useWorkspace } from "@/lib/organization-context";
+import { SearchConsoleSettings } from "@/marketing/search-console";
 
 type Provider = NonNullable<EngineSettings["aiProvider"]>;
 
@@ -111,7 +113,8 @@ export function SeoAudit({ projectId = "" }: { projectId?: string }) {
     setPending(true);
     setResult(undefined);
     try {
-      setResult(await runSeoAudit(form));
+      form.set("intent", "quick-check");
+      setResult(await dispatchSeoAction(form));
     } catch {
       setResult({ error: "Unable to reach the app. Try again." });
     } finally {
@@ -146,7 +149,7 @@ export function Integrations() {
   const [pending, setPending] = useState(false);
   const admins = active.role === "Admin";
   const integrationRows = [
-    { id: "gsc", name: "Google Search Console", description: "Search performance, queries and indexing data.", category: "SEO & Analytics", status: "Not connected", icon: Search, action: "connect" },
+    { id: "gsc", name: "Google Search Console", description: "Google Search clicks, impressions and top queries.", category: "SEO & Analytics", status: organization.credentials.includes("Search Console") ? "Connected" : "Not connected", icon: Search, action: "search-console" },
     { id: "ga4", name: "Google Analytics 4", description: "Website traffic, engagement and conversions.", category: "SEO & Analytics", status: "Not connected", icon: Globe, action: "connect" },
     { id: "pagespeed", name: "PageSpeed Insights", description: "Website speed and performance diagnostics.", category: "SEO & Analytics",
       status: result?.error.toLowerCase().includes("quota") ? "Quota exceeded" : organization.credentials.includes("PageSpeed") ? "Connected" : "Available", icon: GaugeIcon, action: "pagespeed" },
@@ -219,7 +222,7 @@ export function Integrations() {
       ref={(element) => { if (element && !element.open) element.showModal(); }}
       aria-labelledby="integration-dialog-title" onCancel={(event) => { event.preventDefault(); setSelected(undefined); }}>
       <button className="integration-dialog-close" type="button" aria-label="Close dialog" onClick={() => setSelected(undefined)}><X /></button>
-      {selectedItem.action === "provider" ? <form onSubmit={submit}>
+      {selectedItem.action === "search-console" ? <SearchConsoleSettings /> : selectedItem.action === "provider" ? <form onSubmit={submit}>
         <h2 id="integration-dialog-title">Configure {selectedItem.name}</h2>
         <p>The API key is encrypted and stored for this organization.</p>
         <input type="hidden" name="provider" value={selectedProvider} />

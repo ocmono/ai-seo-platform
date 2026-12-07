@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, Clock3, Ellipsis, FolderClosed, Users } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Clock3, Copy, Ellipsis, FolderClosed, Globe, MapPin, Pencil, Users } from "lucide-react";
 import { clientStatuses, displayDate, type Client } from "@contracts/workspace";
 import { Badge, Empty, Filter, NewRecord, options, PageHeading, RecordForm, Table } from "@/components/records";
 import { useWorkspace } from "@/lib/organization-context";
 import { ProjectList } from "@/clients/projects";
-import { RegionalSettingsForm, RegionSummary } from "@/components/regional-settings-form";
 import { effectiveRegion } from "@contracts/regional";
+import { isOpenTask } from "@/tasks/task-view";
 import { useLocalDate } from "@/lib/local-date";
 import { ClientSections, clientTabs, type ClientDetailData } from "./client-sections";
 import "./clients.css";
@@ -110,34 +110,70 @@ export function Clients() {
 }
 
 export function ClientDetail({ id, detail }: { id: string; detail?: ClientDetailData }) {
-  const { active, clients, organization, projects } = useWorkspace();
+  const { active, clients, organization, projects, tasks } = useWorkspace();
   const search = useSearchParams();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [copied, setCopied] = useState(false);
   const client = clients.find((item) => item.id === id);
   if (!client) return <Empty>Client unavailable. <Link href="/clients">Back to clients</Link></Empty>;
   const tab = clientTabs.find(([key]) => key === search.get("tab"))?.[0] ?? "overview";
   const href = `/clients/${id}`;
   const canWrite = active.role !== "Viewer";
   const clientProjects = projects.filter((item) => item.clientId === id);
-  return <><Link className="back-link" href="/clients">← Clients</Link>
-    <PageHeading title={client.name} description={client.website || "Client workspace"} action={<div className="button-group">
-      {canWrite && <button className="button secondary" onClick={() => setEditing(true)}>Edit client</button>}
-      {client.status !== "Archived" && <NewRecord kind="project" clientId={id} />}
-    </div>} />
-    <p className="client-detail-id"><Badge value={client.status} /> Client ID {id}</p>
+  const projectIds = new Set(clientProjects.map((item) => item.id));
+  const counts: Partial<Record<typeof tab, number>> = {
+    projects: clientProjects.length,
+    tasks: tasks.filter((task) => projectIds.has(task.projectId) && isOpenTask(task)).length,
+  };
+  const region = effectiveRegion(client, organization.region);
+  const country = region.country ? new Intl.DisplayNames(["en"], { type: "region" }).of(region.country) : "";
+  const city = region.timezone?.split("/").at(-1)?.replaceAll("_", " ") ?? "";
+  const place = [country, city].filter(Boolean).join(" · ");
+  const host = client.website.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  const menuId = `client-detail-actions-${id}`;
+  return <div className="client-page">
+    <Link className="client-back" href="/clients"><ChevronLeft size={16} aria-hidden="true" /> All clients</Link>
+    <header className="client-hero">
+      <span className="client-avatar" aria-hidden="true">{client.name.slice(0, 2).toUpperCase()}</span>
+      <div className="client-hero-copy">
+        <h1>{client.name} <Badge value={client.status} /></h1>
+        <p>
+          {host && <a href={client.website} target="_blank" rel="noreferrer"><Globe size={13} aria-hidden="true" />{host}</a>}
+          {place && <span><MapPin size={13} aria-hidden="true" />{place}</span>}
+          <span className="client-id">ID {id.slice(0, 8)}…{id.slice(-4)}
+            <button type="button" aria-label={copied ? "Client ID copied" : "Copy client ID"} onClick={() => {
+              void navigator.clipboard.writeText(id).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); });
+            }}><Copy size={12} aria-hidden="true" /></button>
+          </span>
+        </p>
+      </div>
+      <div className="client-hero-actions">
+        <button type="button" className="button secondary client-icon-button" popoverTarget={menuId} aria-label={`Actions for ${client.name}`} onClick={(event) => {
+          const anchor = event.currentTarget.getBoundingClientRect();
+          const popup = document.getElementById(menuId);
+          if (!popup) return;
+          popup.style.left = `${Math.max(8, anchor.right - 200)}px`;
+          popup.style.top = `${anchor.bottom + 6}px`;
+        }}><Ellipsis size={16} aria-hidden="true" /></button>
+        <div id={menuId} popover="auto" className="client-action-menu">
+          {canWrite && <button type="button" onClick={() => { document.getElementById(menuId)?.hidePopover(); setEditing(true); }}>Edit client</button>}
+          <Link href={`${href}?tab=projects`}>View projects</Link>
+          {canWrite && client.status !== "Archived" && <Link href={`${href}?tab=projects&create=1`}>Create project</Link>}
+          <Link href={`${href}?tab=knowledge`}>{canWrite ? "Manage knowledge base" : "View knowledge base"}</Link>
+          <Link href={`${href}?tab=reports`}>View reports</Link>
+          {canWrite && client.status !== "Archived" && <Link href={`${href}?archive=1`}>Archive client</Link>}
+        </div>
+        {canWrite && <button type="button" className="button secondary" onClick={() => setEditing(true)}><Pencil size={14} aria-hidden="true" /> Edit client</button>}
+        {client.status !== "Archived" && <NewRecord kind="project" clientId={id} label="New project" />}
+      </div>
+    </header>
     <nav className="client-tabs" aria-label="Client workspace">{clientTabs.map(([key, label]) => <Link key={key}
-      href={`${href}?tab=${key}`} aria-current={key === tab ? "page" : undefined}>{label}</Link>)}</nav>
+      href={`${href}?tab=${key}`} aria-current={key === tab ? "page" : undefined}>{label}{counts[key] ? <span>{counts[key]}</span> : null}</Link>)}</nav>
     {tab === "projects" ? <section className="panel"><div className="panel-header"><h2>Projects</h2></div><ProjectList projects={clientProjects} /></section>
       : detail && <ClientSections key={`${id}:${tab}`} tab={tab} client={client} projects={clientProjects} detail={detail} archive={search.get("archive") === "1"} />}
-    {tab === "overview" && <section className="panel integration engine-form"><h2>Client region</h2>
-      <RegionSummary region={effectiveRegion(client, organization.region)} />
-      {active.role !== "Viewer" && <RegionalSettingsForm key={id}
-        region={{ country: client.country, currency: client.currency, timezone: client.timezone }}
-        organizationId={active.id} clientId={id} />}
-    </section>}
     {editing && canWrite && <RecordForm kind="client" client={client} close={() => setEditing(false)} />}
     {canWrite && client.status !== "Archived" && search.get("create") === "1" &&
       <RecordForm kind="project" clientId={id} close={() => router.replace(`${href}?tab=projects`)} />}
-  </>;
+  </div>;
 }

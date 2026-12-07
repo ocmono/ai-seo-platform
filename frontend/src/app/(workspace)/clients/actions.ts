@@ -8,14 +8,15 @@ import { requireUser } from "@api/identity/authentication/session";
 import { resolveOrganization } from "@api/tenancy/permissions";
 import { recordClientActivity } from "@api/modules/clients/activity";
 import { actionError, choice, field, InputError, recordId, text, webUrl } from "@api/shared/validators/input";
-import { knowledgeFields } from "@contracts/client-profile";
+import { regionalPreferences } from "@api/shared/validators/regional";
+import { knowledgeFields, type ClientKnowledge } from "@contracts/client-profile";
 
 export async function updateClientProfile(_: { error: string; message?: string }, form: FormData) {
   try {
     const user = await requireUser();
     const workspace = recordId(form, "workspace");
     const client = recordId(form, "client");
-    const operation = choice(form, "operation", ["profile", "knowledge", "services", "contact", "remove-contact", "archive", "link", "remove-link"] as const);
+    const operation = choice(form, "operation", ["overview", "profile", "knowledge", "services", "contact", "remove-contact", "archive", "link", "remove-link"] as const);
     await transaction(async (connection) => {
       await resolveOrganization(connection, user.id, workspace, "write");
       const [[existing]] = await connection.execute<(RowDataPacket & { status: string })[]>(
@@ -23,6 +24,26 @@ export async function updateClientProfile(_: { error: string; message?: string }
       if (!existing) throw new InputError("Client unavailable in this workspace.");
       let description: string;
       switch (operation) {
+        case "overview": {
+          const manager = field(form, "manager") ? recordId(form, "manager") : null;
+          if (manager) {
+            const [[member]] = await connection.execute<RowDataPacket[]>(
+              "SELECT user_id FROM members WHERE workspace_id = ? AND user_id = ?", [workspace, manager]);
+            if (!member) throw new InputError("Choose a workspace member as account manager.");
+          }
+          const [[row]] = await connection.execute<(RowDataPacket & { knowledge: ClientKnowledge | string | null })[]>(
+            "SELECT knowledge FROM clients WHERE workspace_id = ? AND id = ?", [workspace, client]);
+          const stored = typeof row?.knowledge === "string" ? JSON.parse(row.knowledge) as ClientKnowledge : row?.knowledge ?? {};
+          const knowledge = { ...stored, objectives: text(form, "objectives", "Marketing objectives", 3000, false) };
+          const region = regionalPreferences(form, false);
+          await connection.execute(
+            `UPDATE clients SET industry = ?, account_manager_id = ?, website = ?, knowledge = ?, country = ?, currency = ?, timezone = ?
+             WHERE workspace_id = ? AND id = ?`,
+            [text(form, "industry", "Industry", 120, false), manager, webUrl(form), JSON.stringify(knowledge),
+              region.country, region.currency, region.timezone, workspace, client]);
+          description = "Updated client profile.";
+          break;
+        }
         case "profile": {
           const manager = field(form, "manager") ? recordId(form, "manager") : null;
           if (manager) {

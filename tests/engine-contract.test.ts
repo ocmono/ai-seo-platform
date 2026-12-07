@@ -34,6 +34,31 @@ test("invalid targets fail before the provider is called", async (t) => {
   assert.equal(outcome.ok ? "" : outcome.error.code, "invalid_input");
 });
 
+test("verification requires a scored result for the exact Lighthouse SEO check", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    lighthouseResult: {
+      categories: { seo: { score: 0.9, auditRefs: ["crawlable-anchors", "meta-description", "manual"].map((id) => ({ id })) } },
+      audits: {
+        "crawlable-anchors": { score: 1 },
+        "meta-description": { title: "Missing description", score: 0 },
+        manual: { score: 1, scoreDisplayMode: "notApplicable" },
+        unrelated: { score: 1 },
+      },
+    },
+  }));
+  for (const [verificationCheck, expected] of [
+    ["crawlable-anchors", "Verified"],
+    ["meta-description", "Still present"],
+    ["manual", "Couldn’t verify"],
+    ["unrelated", "Couldn’t verify"],
+    ["absent", "Couldn’t verify"],
+  ]) {
+    const outcome = await runEngine("seo.audit.page", { ...input, verificationCheck });
+    assert.ok(outcome.ok);
+    assert.equal(outcome.result.verification, expected);
+  }
+});
+
 test("provider quota and malformed success responses have distinct errors", async (t) => {
   const request = t.mock.method(globalThis, "fetch", async () => new Response("", { status: 429 }));
   const quota = await runEngine("seo.audit.page", input);

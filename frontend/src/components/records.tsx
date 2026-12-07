@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { clientStatuses, priorities, projectStatuses, taskCategories, taskStatuses, type Client, type Project, type Task, type TaskCategory } from "@contracts/workspace";
+import { clientStatuses, contentTypes, priorities, projectStatuses, taskCategories, taskStatuses, type Client, type ContentType, type Project, type Task, type TaskCategory } from "@contracts/workspace";
 import { saveRecord } from "@/app/(workspace)/actions";
 import { useWorkspace } from "@/lib/organization-context";
 
@@ -28,8 +28,8 @@ function Select({ name, label, options, initial, required }: {
 export const options = (values: readonly string[]) => values.map((value) => ({ value, label: value }));
 type Kind = "client" | "project" | "task";
 
-export function RecordForm({ kind, clientId, projectId, project, client, task, category, due, close }: {
-  kind: Kind; clientId?: string; projectId?: string; project?: Project; client?: Client; task?: Task; category?: TaskCategory; due?: string; close: () => void;
+export function RecordForm({ kind, clientId, projectId, project, client, task, category, contentType, due, close }: {
+  kind: Kind; clientId?: string; projectId?: string; project?: Project; client?: Client; task?: Task; category?: TaskCategory; contentType?: ContentType; due?: string; close: () => void;
 }) {
   const data = useWorkspace();
   const [error, setError] = useState("");
@@ -61,7 +61,7 @@ export function RecordForm({ kind, clientId, projectId, project, client, task, c
   return <dialog className="dialog" ref={(element) => { if (element && !element.open) element.showModal(); }}
     aria-labelledby="record-heading" onCancel={(event) => { event.preventDefault(); if (!pending) close(); }}>
     <form onSubmit={submit}>
-      <h2 id="record-heading">{editing ? `Edit ${kind}` : category === "Meeting" ? "Add event" : category === "Content" ? "Create content plan" : `New ${kind}`}</h2>
+      <h2 id="record-heading">{editing ? `Edit ${kind}` : contentType ? `New ${contentType.toLowerCase()}` : category === "Meeting" ? "Add event" : category === "Content" ? "Create content plan" : `New ${kind}`}</h2>
       <label>{kind === "task" ? "Title" : "Name"}<input name="name" required maxLength={120} defaultValue={task?.title ?? project?.name ?? client?.name} /></label>
       {kind === "project" && <Select name="client" label="Client" initial={project?.clientId ?? clientId ?? ""} required
         options={[{ value: "", label: "Select a client" }, ...data.clients.filter((item) => (!clientId || item.id === clientId)
@@ -72,6 +72,8 @@ export function RecordForm({ kind, clientId, projectId, project, client, task, c
         }))]} />}
       {kind !== "task" && <label>{kind === "client" ? "Website" : "Target URL"}<input name="url" type="url" maxLength={2048} placeholder="https://example.com" defaultValue={project?.url ?? client?.website} /></label>}
       {kind === "task" && <>
+        {(contentType || task?.category === "Content") && <Select name="contentType" label="Content type" initial={task?.contentType ?? contentType ?? ""}
+          options={[{ value: "", label: "Unspecified" }, ...options(contentTypes)]} />}
         <label>Description<textarea name="description" maxLength={4000} rows={3} defaultValue={task?.description} /></label>
         <div className="form-grid">
           <Select name="assignee" label="Assignee" initial={task?.assigneeId} options={[{value:"", label:"Unassigned"}, ...data.members.map((member) => ({ value: member.id, label: member.name }))]} />

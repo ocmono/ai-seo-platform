@@ -4,13 +4,16 @@ import type { RowDataPacket } from "mysql2/promise";
 import { database, transaction } from "@api/core/database/pool";
 import { getCredential } from "@api/gateways/credentials";
 import { runEngine } from "@api/gateways/engines";
-import { auditQueue, auditRedis } from "@api/modules/integrations/audit-queue";
+import { auditQueue, auditRedis, publishAuditWorkerHeartbeat } from "@api/modules/integrations/audit-queue";
 import { InputError } from "@api/shared/validators/input";
 import { lockPolicy, reserveEngineRequest } from "@api/tenancy/policies";
 import { requireProjectModule } from "@api/tenancy/workspace-scope";
 import type { PageAuditInput, SeoFinding } from "@contracts/engines";
 import { knowledgeFields, type ClientKnowledge } from "@contracts/client-profile";
 import { analyzeSeo, runFullSeoAudit } from "@engines/claude-seo";
+import { processContentBrief } from "./content-briefs";
+import { processContentArticle } from "./content-articles";
+import { enqueueDueAudit } from "@api/modules/integrations/audit-schedules";
 
 try { loadEnvFile(".env.local"); } catch (error) {
   if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -29,7 +32,8 @@ async function claim() {
        finished_at = UTC_TIMESTAMP(3), lease_until = NULL
        WHERE status = 'Running' AND lease_until <= UTC_TIMESTAMP(3) AND attempts >= ?`, [maxAttempts]);
     const [[job]] = await connection.execute<Job[]>(
-      `SELECT id, workspace_id, project_id, url, strategy, attempts, claude_model, score, findings FROM seo_audit_runs
+      `SELECT id, workspace_id, project_id, url, strategy, attempts, claude_model, score, findings,
+        verification_check AS verificationCheck FROM seo_audit_runs
        WHERE (status = 'Queued' AND available_at <= UTC_TIMESTAMP(3))
           OR (status = 'Running' AND lease_until <= UTC_TIMESTAMP(3))
        ORDER BY available_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`);
@@ -88,12 +92,12 @@ async function run(job: Job) {
   const report = outcome.ok && typeof outcome.result === "string" ? outcome.result : null;
   const audit = outcome.ok && outcome.result && typeof outcome.result === "object" && !Array.isArray(outcome.result) ? outcome.result : null;
   await database().execute(
-    `UPDATE seo_audit_runs SET status = ?, score = ?, findings = ?, recommendations = ?, report = ?, error = ?,
+    `UPDATE seo_audit_runs SET status = ?, score = ?, findings = ?, recommendations = ?, report = ?, error = ?, verification_result = ?,
      finished_at = UTC_TIMESTAMP(3), lease_until = NULL
      WHERE id = ? AND attempts = ? AND status = 'Running'`,
     [outcome.ok ? "Completed" : "Failed", audit?.score ?? null, JSON.stringify(audit?.findings ?? []),
       recommendations ? JSON.stringify(recommendations) : null, report,
-      outcome.ok ? null : outcome.error.message.slice(0, 500), job.id, job.attempts]);
+      outcome.ok ? null : outcome.error.message.slice(0, 500), audit?.verification ?? null, job.id, job.attempts]);
 }
 
 let stopping = false;
@@ -101,20 +105,39 @@ process.on("SIGINT", () => { stopping = true; });
 process.on("SIGTERM", () => { stopping = true; });
 let redis = auditRedis();
 console.log("PageSpeed audit worker started.");
+let activeJob = false;
+let lastQueueCheck = 0;
+const heartbeat = setInterval(() => {
+  if (activeJob || Date.now() - lastQueueCheck < 15000) void publishAuditWorkerHeartbeat();
+}, 8000);
 async function main() {
   while (!stopping) {
     try {
+      await transaction(enqueueDueAudit);
       const job = await claim();
-      if (job) await run(job);
-      else await redis.blpop(auditQueue, 2);
+      if (!lastQueueCheck) void publishAuditWorkerHeartbeat();
+      lastQueueCheck = Date.now();
+      if (job) {
+        activeJob = true;
+        try { await run(job); } finally { activeJob = false; }
+      }
+      activeJob = true;
+      let processedBrief;
+      let processedArticle;
+      try {
+        processedBrief = await processContentBrief();
+        processedArticle = await processContentArticle();
+      } finally { activeJob = false; }
+      if (!job && !processedBrief && !processedArticle) await redis.blpop(auditQueue, 2);
     } catch (error) {
       if (redis.status === "end" || redis.status === "close") redis = auditRedis();
       else console.error("Audit worker operation failed:", error instanceof Error ? error.name : "Unknown error");
       await delay(2000);
     }
   }
+  clearInterval(heartbeat);
   redis.disconnect();
   await database().end();
 }
 
-void main().catch(() => { process.exitCode = 1; });
+void main().catch(() => { clearInterval(heartbeat); process.exitCode = 1; });

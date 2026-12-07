@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { recordClientActivity } from "./activity";
 import { refresh } from "next/cache";
 import type { RowDataPacket } from "mysql2/promise";
-import { clientStatuses, priorities, projectStatuses, taskCategories, taskStatuses } from "@contracts/workspace";
+import { clientStatuses, contentTypes, priorities, projectStatuses, taskCategories, taskStatuses } from "@contracts/workspace";
 import { requireUser } from "@api/identity/authentication/session";
 import { transaction } from "@api/core/database/pool";
 import { resolveOrganization } from "@api/tenancy/permissions";
@@ -54,6 +54,7 @@ export async function saveRecord(form: FormData) {
       } else {
         const project = recordId(form, "project");
         const category = field(form, "category") ? choice(form, "category", taskCategories) : null;
+        const contentType = category === "Content" && field(form, "contentType") ? choice(form, "contentType", contentTypes) : null;
         const moduleForCategory: Record<string, MarketingModule> = { SEO: "seo", Content: "content", Creative: "creative", Campaign: "campaigns" };
         const values = [project, name, text(form, "description", "Description", 4000, false),
           field(form, "assignee") ? recordId(form, "assignee") : null, dueDate(form),
@@ -70,13 +71,14 @@ export async function saveRecord(form: FormData) {
             await requireProjectModule(connection, workspace, project, module, user.id);
           }
           await connection.execute(
-            `UPDATE tasks SET project_id = ?, title = ?, description = ?, assignee_id = ?, due = ?, priority = ?, status = ?, category = COALESCE(?, category)
-            WHERE workspace_id = ? AND id = ?`, [...values, workspace, id]);
+            `UPDATE tasks SET project_id = ?, title = ?, description = ?, assignee_id = ?, due = ?, priority = ?, status = ?, category = COALESCE(?, category),
+            content_type = CASE WHEN category <> 'Content' THEN NULL WHEN ? THEN ? ELSE content_type END
+            WHERE workspace_id = ? AND id = ?`, [...values, form.has("contentType"), contentType, workspace, id]);
         } else {
           if (category && moduleForCategory[category]) await requireProjectModule(connection, workspace, project, moduleForCategory[category], user.id);
           await connection.execute(
-            `INSERT INTO tasks (project_id, title, description, assignee_id, due, priority, status, category, workspace_id, id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'Task'), ?, ?)`, [...values, workspace, randomUUID()]);
+            `INSERT INTO tasks (project_id, title, description, assignee_id, due, priority, status, category, content_type, workspace_id, id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'Task'), ?, ?, ?)`, [...values, contentType, workspace, randomUUID()]);
         }
       }
     });

@@ -41,8 +41,8 @@ export function webUrl(form: FormData) {
   throw new InputError("Enter a website URL starting with https:// or http://.");
 }
 
-export function dueDate(form: FormData) {
-  const value = field(form, "due");
+export function dueDate(form: FormData, name = "due") {
+  const value = field(form, name);
   if (!value) return null;
   const date = new Date(value + "T12:00:00Z");
   if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(+date) || date.toISOString().slice(0, 10) !== value) {

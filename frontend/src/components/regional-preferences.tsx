@@ -9,18 +9,18 @@ type Option = { code: string; label: string };
 const displayCountry = new Intl.DisplayNames(["en"], { type: "region" });
 const displayCurrency = new Intl.DisplayNames(["en"], { type: "currency" });
 
-const countryOptions = Object.keys(countries).filter(isCountry).map((code) => ({
+export const countryOptions = Object.keys(countries).filter(isCountry).map((code) => ({
   code, label: `${getEmojiFlag(code)} ${countries[code].name}`,
 })).sort((a, b) => countries[a.code].name.localeCompare(countries[b.code].name, "en"));
 
-const currencyOptions = currencyCodes.map((code) => {
+export const currencyOptions = currencyCodes.map((code) => {
   const currency = currencies[code as TCurrencyCode];
   const name = currency?.name ?? displayCurrency.of(code);
   const symbol = currency?.symbol;
   return { code, label: `${code} — ${name}${symbol && symbol !== code ? ` (${symbol})` : ""}` };
 });
 
-const timezoneOptions = supportedTimezones().flatMap((code) => {
+export const timezoneOptions = supportedTimezones().flatMap((code) => {
   try {
     const offset = new Intl.DateTimeFormat("en", { timeZone: code, timeZoneName: "longOffset" })
       .formatToParts().find(({ type }) => type === "timeZoneName")?.value.replace("GMT", "UTC") ?? "UTC";

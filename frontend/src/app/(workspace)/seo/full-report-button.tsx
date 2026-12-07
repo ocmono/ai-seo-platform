@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { queueFullSeoReport } from "./actions";
+import { dispatchSeoAction } from "./actions";
 
 export function FullSeoReportButton({ workspace, projectId, projectName, busy }: {
   workspace: string; projectId: string; projectName: string; busy: boolean;
@@ -15,7 +15,8 @@ export function FullSeoReportButton({ workspace, projectId, projectName, busy }:
     setError("");
     try {
       const form = new FormData(event.currentTarget);
-      const result = await queueFullSeoReport(form);
+      form.set("intent", "full-audit");
+      const result = await dispatchSeoAction(form);
       if (result.error) setError(result.error);
     } catch {
       setError("Unable to reach the app. Try again.");

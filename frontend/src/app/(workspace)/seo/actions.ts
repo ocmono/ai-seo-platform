@@ -7,12 +7,65 @@ import { transaction } from "@api/core/database/pool";
 import { getCredential } from "@api/gateways/credentials";
 import { requireUser } from "@api/identity/authentication/session";
 import { wakeAuditWorker } from "@api/modules/integrations/audit-queue";
+import { runSeoAudit } from "@api/modules/integrations/actions";
+import { findTaskAudit } from "@api/modules/integrations/seo-verification";
 import { actionError, dueDate, field, hasCode, InputError, recordId, text } from "@api/shared/validators/input";
 import { resolveOrganization } from "@api/tenancy/permissions";
 import { requireProjectModule } from "@api/tenancy/workspace-scope";
 import { lockPolicy } from "@api/tenancy/policies";
 import { validatePageAuditInput } from "@api/gateways/engines";
 import type { EngineResult, SeoFinding, SeoRecommendation } from "@contracts/engines";
+
+export async function dispatchSeoAction(form: FormData): Promise<EngineResult> {
+  switch (field(form, "intent")) {
+    case "quick-check":
+      return runSeoAudit(form);
+    case "full-audit":
+      return queueFullSeoReport(form);
+    case "recommendations":
+      return queueClaudeAnalysis(form);
+    default:
+      return { error: "Choose a supported SEO action." };
+  }
+}
+
+export async function queueSeoFixVerification(form: FormData): Promise<EngineResult> {
+  try {
+    const user = await requireUser();
+    const workspace = recordId(form, "workspace");
+    const taskId = recordId(form, "task");
+    const queued = await transaction(async (db) => {
+      await resolveOrganization(db, user.id, workspace, "write");
+      const policy = await lockPolicy(db, workspace);
+      if (!policy.seoEnabled) throw new InputError("SEO is disabled in Organization settings.");
+      const [[task]] = await db.execute<(RowDataPacket & { project_id: string; status: string })[]>(
+        "SELECT project_id, status FROM tasks WHERE workspace_id = ? AND id = ? FOR UPDATE", [workspace, taskId]);
+      if (task?.status !== "Done") throw new InputError("Mark the linked task done before verifying the fix.");
+      await requireProjectModule(db, workspace, task.project_id, "seo", user.id);
+      const source = await findTaskAudit(db, workspace, task.project_id, taskId);
+      if (!source) throw new InputError("This task is not linked to a Lighthouse finding.");
+      const { audit, finding } = source;
+      const invalid = validatePageAuditInput(audit);
+      if (invalid) throw new InputError(invalid.message);
+      if (!/^[a-z0-9-]{1,100}$/.test(finding.id)) throw new InputError("This Lighthouse check cannot be verified.");
+      const [[pending]] = await db.execute<RowDataPacket[]>(
+        `SELECT id FROM seo_audit_runs WHERE workspace_id = ? AND verification_task_id = ?
+         AND status IN ('Queued', 'Running') LIMIT 1`, [workspace, taskId]);
+      if (pending) return false;
+      await db.execute(
+        `INSERT INTO seo_audit_runs (id, workspace_id, project_id, project_name, url, strategy, status, findings,
+         verification_source_id, verification_task_id, verification_check, available_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'Queued', JSON_ARRAY(), ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+        [randomUUID(), workspace, task.project_id, audit.project_name, audit.url, audit.strategy, audit.id, taskId, finding.id]);
+      return true;
+    });
+    if (queued) await wakeAuditWorker();
+    refresh();
+    return { error: "", message: queued ? "Verification audit queued." : "Verification is already in progress." };
+  } catch (error) {
+    return actionError(error);
+  }
+}
 
 export async function createFindingTask(form: FormData): Promise<EngineResult> {
   try {

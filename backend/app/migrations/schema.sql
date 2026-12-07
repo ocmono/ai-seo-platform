@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS organization_policies (
 
 CREATE TABLE IF NOT EXISTS organization_credentials (
   workspace_id CHAR(36) NOT NULL,
-  provider ENUM('Anthropic', 'OpenAI', 'PageSpeed') NOT NULL,
+  provider ENUM('Anthropic', 'OpenAI', 'PageSpeed', 'Search Console') NOT NULL,
   secret VARBINARY(4096) NOT NULL,
   PRIMARY KEY (workspace_id, provider),
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
@@ -208,6 +208,11 @@ CREATE TABLE IF NOT EXISTS seo_audit_runs (
   lease_until DATETIME(3) NULL,
   claude_model VARCHAR(120) NULL,
   source_audit_id CHAR(36) NULL,
+  verification_source_id CHAR(36) NULL,
+  verification_task_id CHAR(36) NULL,
+  verification_check VARCHAR(100) NULL,
+  verification_result VARCHAR(24) NULL,
+  scheduled_for DATETIME(3) NULL,
   recommendations JSON NULL,
   report MEDIUMTEXT NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -230,7 +235,59 @@ CREATE TABLE IF NOT EXISTS tasks (
   priority ENUM('Low', 'Medium', 'High') NOT NULL,
   status ENUM('To do', 'In progress', 'In review', 'Done') NOT NULL,
   category VARCHAR(20) NOT NULL DEFAULT 'Task',
+  content_type VARCHAR(20) NULL,
   PRIMARY KEY (workspace_id, id),
   FOREIGN KEY (workspace_id, project_id) REFERENCES projects(workspace_id, id),
   FOREIGN KEY (workspace_id, assignee_id) REFERENCES members(workspace_id, user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
+
+CREATE TABLE IF NOT EXISTS seo_audit_schedules (
+  workspace_id CHAR(36) NOT NULL,
+  project_id CHAR(36) NOT NULL,
+  strategy ENUM('desktop','mobile') NOT NULL,
+  weekday TINYINT UNSIGNED NOT NULL,
+  run_time TIME NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  next_run_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (workspace_id, project_id),
+  INDEX seo_schedule_due (enabled, next_run_at),
+  FOREIGN KEY (workspace_id, project_id) REFERENCES projects(workspace_id, id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
+
+CREATE TABLE IF NOT EXISTS content_brief_jobs (
+  id CHAR(36) PRIMARY KEY,
+  workspace_id CHAR(36) NOT NULL,
+  project_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  topic VARCHAR(100) NOT NULL,
+  status ENUM('Queued', 'Running', 'Completed', 'Failed') NOT NULL DEFAULT 'Queued',
+  error VARCHAR(300) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  lease_until DATETIME(3) NULL,
+  INDEX content_brief_queue (status, created_at),
+  FOREIGN KEY (workspace_id, project_id) REFERENCES projects(workspace_id, id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
+
+CREATE TABLE IF NOT EXISTS content_articles (
+  workspace_id CHAR(36) NOT NULL,
+  task_id CHAR(36) NOT NULL,
+  author_id CHAR(36) NOT NULL,
+  reviewer_id CHAR(36) NULL,
+  status ENUM('Queued','Generating','Failed','Draft','In review','Changes requested','Approved') NOT NULL,
+  body MEDIUMTEXT NOT NULL,
+  review_note VARCHAR(2000) NOT NULL DEFAULT '',
+  submitted_at DATETIME(3) NULL,
+  planned_publish_date DATE NULL,
+  wordpress_post_id BIGINT UNSIGNED NULL,
+  wordpress_site VARCHAR(512) NULL,
+  meta_title VARCHAR(60) NOT NULL DEFAULT '',
+  meta_description VARCHAR(160) NOT NULL DEFAULT '',
+  url_slug VARCHAR(120) NOT NULL DEFAULT '',
+  error VARCHAR(300) NOT NULL DEFAULT '',
+  version INT UNSIGNED NOT NULL DEFAULT 0,
+  lease_until DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (workspace_id, task_id),
+  INDEX content_article_queue (status, created_at),
+  FOREIGN KEY (workspace_id, task_id) REFERENCES tasks(workspace_id, id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;

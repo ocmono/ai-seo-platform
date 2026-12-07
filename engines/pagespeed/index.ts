@@ -12,7 +12,7 @@ function failure(code: EngineFailure["code"], message: string): EngineOutcome<Pa
   return { ok: false, error: { code, message } };
 }
 
-function normalize(payload: unknown): EngineOutcome<PageAuditResult> {
+function normalize(payload: unknown, verificationCheck?: string | null): EngineOutcome<PageAuditResult> {
   const lighthouse = record(record(payload)?.lighthouseResult);
   const seo = record(record(lighthouse?.categories)?.seo);
   if (lighthouse?.runtimeError || !scoreFraction(seo?.score)) {
@@ -33,7 +33,15 @@ function normalize(payload: unknown): EngineOutcome<PageAuditResult> {
       if (findings.length === 50) break;
     }
   }
-  return { ok: true, result: { score: Math.round(seo.score * 100), findings } };
+  const result: PageAuditResult = { score: Math.round(seo.score * 100), findings };
+  if (verificationCheck) {
+    const referenced = Array.isArray(seo.auditRefs) && seo.auditRefs.some((item) => record(item)?.id === verificationCheck);
+    const check = referenced && audits && Object.hasOwn(audits, verificationCheck) ? record(audits[verificationCheck]) : undefined;
+    const unscored = ["notApplicable", "informative", "manual", "error"].includes(String(check?.scoreDisplayMode));
+    result.verification = !unscored && scoreFraction(check?.score)
+      ? (check.score === 1 ? "Verified" : "Still present") : "Couldn’t verify";
+  }
+  return { ok: true, result };
 }
 
 export async function auditPage(input: PageAuditInput, apiKey?: string): Promise<EngineOutcome<PageAuditResult>> {
@@ -51,7 +59,7 @@ export async function auditPage(input: PageAuditInput, apiKey?: string): Promise
       }
       return failure("provider_error", `PageSpeed Insights could not audit the site (HTTP ${response.status}). Check the public URL and API quota.`);
     }
-    return normalize(await response.json());
+    return normalize(await response.json(), input.verificationCheck);
   } catch (error) {
     if (error instanceof SyntaxError) return failure("invalid_response", "PageSpeed Insights returned an invalid response.");
     return failure("unavailable", "Could not reach the engine. Try again.");

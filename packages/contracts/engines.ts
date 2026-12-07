@@ -12,6 +12,7 @@ export type EngineResult = { error: string; message?: string };
 export type PageAuditInput = {
   url: string;
   strategy: typeof seoStrategies[number];
+  verificationCheck?: string | null;
 };
 
 export type SeoFinding = {
@@ -24,6 +25,7 @@ export type SeoFinding = {
 export type PageAuditResult = {
   score: number;
   findings: SeoFinding[];
+  verification?: "Verified" | "Still present" | "Couldn’t verify";
 };
 
 export type SeoRecommendation = { title: string; description: string; taskId?: string };

@@ -36,5 +36,5 @@ export async function getCredential(connection: PoolConnection, organizationId: 
   if (!allowShared || process.env.ALLOW_SHARED_ENGINE_CREDENTIALS !== "true") return undefined;
   if (provider === "Anthropic") return process.env.ANTHROPIC_API_KEY;
   if (provider === "OpenAI") return process.env.OPENAI_API_KEY;
-  return process.env.PAGESPEED_API_KEY;
+  if (provider === "PageSpeed") return process.env.PAGESPEED_API_KEY;
 }

@@ -103,6 +103,17 @@
 .seo-dashboard-side ul { display: grid; gap: 8px; padding-inline-start: 18px; margin-block: 9px; list-style: disc; }
 .seo-dashboard-side li::marker { color: var(--accent); }
 .seo-quick-actions .button { font-size: 12px; min-height: 34px; }
+.seo-gsc-report { display: grid; gap: 10px; }
+.seo-gsc-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.seo-gsc-metrics > div { padding: 8px 10px; border-radius: 8px; background: #f4f7fc; }
+.seo-gsc-metrics dt { color: var(--muted); font-size: 12px; }
+.seo-gsc-metrics dd { margin: 0; font-weight: 700; font-size: 18px; }
+.seo-action-groups h3 { margin: 10px 0 6px; font-size: 12px; font-weight: 650; }
+.seo-action-roadmap { margin-top: 12px; color: var(--muted); font-size: 12px; }
+.seo-action-roadmap summary { cursor: pointer; }
+.seo-action-roadmap dl { display: grid; gap: 8px; margin: 8px 0 0; }
+.seo-action-roadmap dt { font-weight: 650; color: var(--ink); }
+.seo-action-roadmap dd { margin: 1px 0 0; }
 .seo-audit-disclosure { margin-bottom: 8px; }
 .seo-audit-disclosure > summary { display: inline-flex; min-height: 34px; font-size: 12px; cursor: pointer; list-style: none; }
 .seo-audit-disclosure > summary::-webkit-details-marker { display: none; }

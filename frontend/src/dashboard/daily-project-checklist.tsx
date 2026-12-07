@@ -19,13 +19,14 @@ const projectChecks = [
     matches: (task: Task) => isOpenTask(task) && task.priority === "High" && !task.assigneeId },
 ] as const;
 
-export function DailyProjectChecklist({ projectId, today, scheduled, audits = [], auditsComplete = 0, actions, children }: {
+export function DailyProjectChecklist({ projectId, today, scheduled, audits = [], auditsComplete = 0, actions, scheduledActions, children }: {
   projectId: string;
   today: string;
   scheduled: Task[];
   audits?: ProjectAudit[];
   auditsComplete?: number;
   actions?: ReactNode;
+  scheduledActions?: ReactNode;
   children?: ReactNode;
 }) {
   const { tasks } = useWorkspace();
@@ -74,16 +75,16 @@ export function DailyProjectChecklist({ projectId, today, scheduled, audits = []
         </li>;
       })}</ul>
     </div>
-    {view === "Scheduled" && (scheduled.length ? <ul>{scheduled.map((task) => <li className="project-task-row" key={task.id}>
+    {view === "Scheduled" && <>{scheduledActions}{scheduled.length ? <ul className="project-checklist-panel">{scheduled.map((task) => <li className="project-task-row" key={task.id}>
       <strong>{task.title}</strong><small>{displayDate(task.due)}</small>
-    </li>)}</ul> : <p>No upcoming project tasks with deadlines.</p>)}
-    {view === "History" && (finishedAudits.length ? <ul>{finishedAudits.map((run) => <li key={run.id}>
-      <details><summary>{run.sourceAuditId ? "Claude SEO analysis" : `PageSpeed audit Â· ${run.strategy}`} Â· {run.status}{run.day && ` Â· ${displayDate(run.day)}`}</summary>
+    </li>)}</ul> : <p className="project-checklist-empty">No upcoming project tasks with deadlines.</p>}</>}
+    {view === "History" && (finishedAudits.length ? <ul className="project-checklist-panel">{finishedAudits.map((run) => <li key={run.id}>
+      <details><summary>{run.sourceAuditId ? "Claude SEO analysis" : `${run.automated ? "Scheduled " : ""}PageSpeed audit · ${run.strategy}`} · {run.status}{run.day && ` · ${displayDate(run.day)}`}</summary>
         {run.error && <p>{run.error}</p>}
         {run.score != null && !run.sourceAuditId && <p>Lighthouse SEO {run.score}/100</p>}
         {run.findings?.map(({ id, title }) => <p key={id}>{title}</p>)}
-        {run.recommendations?.map(({ title, description }, index) => <p key={index}><strong>{title}</strong> Â· {description}</p>)}
+        {run.recommendations?.map(({ title, description }, index) => <p key={index}><strong>{title}</strong> · {description}</p>)}
       </details>
-    </li>)}</ul> : <p>No finished audit runs for this project.</p>)}
+    </li>)}</ul> : <p className="project-checklist-empty">No finished audit runs for this project.</p>)}
   </section>;
 }

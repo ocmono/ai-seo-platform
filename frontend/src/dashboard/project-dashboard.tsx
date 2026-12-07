@@ -9,6 +9,7 @@ import { useLocalDate } from "@/lib/local-date";
 import { isOpenTask, isOverdueTask } from "@/tasks/task-view";
 import type { Project } from "@contracts/workspace";
 import type { SeoRecommendation } from "@contracts/engines";
+import type { ProjectAuditSchedule } from "@api/modules/integrations/audit-schedules";
 import { ProjectChecklist } from "./project-checklist";
 import { DailyProjectChecklist } from "./daily-project-checklist";
 import "./project-dashboard.css";
@@ -20,9 +21,10 @@ export type ProjectAudit = {
   error: string | null;
   model: string | null;
   finishedAt: string | null;
+  automated?: boolean;
 };
 
-export function ProjectDashboard({ project, audits }: { project: Project; audits: ProjectAudit[] }) {
+export function ProjectDashboard({ project, audits, workerOffline, auditSchedule }: { project: Project; audits: ProjectAudit[]; workerOffline: boolean; auditSchedule: ProjectAuditSchedule | null }) {
   const { organization, clients, tasks, members, scope, active } = useWorkspace();
   const today = useLocalDate(organization.region.timezone);
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
@@ -95,7 +97,8 @@ export function ProjectDashboard({ project, audits }: { project: Project; audits
     </div>
     {canUseSeo
       ? <div className="project-checklist-layout">
-        <ProjectChecklist key={project.id} project={project} workspace={active.id} audits={audits} today={today} scheduled={scheduled} canRun={active.role !== "Viewer"} />
+        <ProjectChecklist key={project.id} project={project} workspace={active.id} audits={audits} today={today} scheduled={scheduled} canRun={active.role !== "Viewer"}
+          auditSchedule={auditSchedule} canSchedule={active.role === "Admin"} />
         <section className="panel project-dashboard-tile project-audit-card" id="project-lighthouse">
           <header className="project-audit-heading">
             <div>
@@ -104,7 +107,7 @@ export function ProjectDashboard({ project, audits }: { project: Project; audits
                 day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: organization.region.timezone || "UTC",
               }).format(new Date(currentAudit.finishedAt))}`}</p>
             </div>
-            <Badge value={auditStatus ?? "Not run"} />
+            <Badge value={auditStatus === "Queued" && workerOffline ? "Waiting for SEO worker" : auditStatus ?? "Not run"} />
           </header>
           <div className="project-audit-devices" role="group" aria-label="Lighthouse device">
             <button type="button" aria-pressed={device === "desktop"} onClick={() => setDevice("desktop")}>Desktop</button>

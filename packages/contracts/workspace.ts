@@ -5,6 +5,8 @@ import type { RegionalPreferences } from "./regional";
 export const taskStatuses = ["To do", "In progress", "In review", "Done"] as const;
 export const taskCategories = ["Task", "Content", "SEO", "Creative", "Campaign", "Meeting", "Deadline"] as const;
 export type TaskCategory = typeof taskCategories[number];
+export const contentTypes = ["Blog article", "Landing page", "Social post"] as const;
+export type ContentType = typeof contentTypes[number];
 export const projectStatuses = ["Active", "On hold", "Completed"] as const;
 export const clientStatuses = ["Active", "Inactive", "Onboarding", "Archived"] as const;
 export const priorities = ["Low", "Medium", "High"] as const;
@@ -21,6 +23,8 @@ export type Project = { id: string; clientId: string; name: string; url: string;
 export type Task = {
   id: string; projectId: string; title: string; description: string; assignee: string; assigneeId: string;
   due: string; priority: typeof priorities[number]; status: typeof taskStatuses[number]; category: TaskCategory;
+  contentType?: ContentType | null;
+  plannedPublishDate?: string | null;
 };
 export type WorkspaceData = { clients: Client[]; projects: Project[]; tasks: Task[]; members: Member[]; engines: EngineSettings; organization: OrganizationSettings };
 

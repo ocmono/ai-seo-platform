@@ -21,6 +21,7 @@ const categories = {
 };
 const views = { Month: CalendarDays, Week: CalendarRange, Day: List, Agenda: ListTodo };
 type View = keyof typeof views;
+type CalendarItem = { task: Task; date: string; kind: "deadline" | "publish" };
 const formatMonth = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
 const date = (key: string) => new Date(key + "T12:00:00Z");
 const keyOf = (value: Date) => value.toISOString().slice(0, 10);
@@ -71,19 +72,27 @@ function CalendarWorkspace({ today, initialClient }: { today: string; initialCli
   const clientMap = new Map(clients.map((item) => [item.id, item.name]));
   const month = selected.slice(0, 7);
   const days = view === "Month" ? monthDays(selected) : Array.from({ length: 7 }, (_, i) => offsetDays(weekStart(selected), i));
-  const scoped = tasks.filter((task) => task.due &&
+  const selectedTasks = tasks.filter((task) =>
     (!projectId || task.projectId === projectId) &&
-    (!clientId || projectMap.get(task.projectId)?.clientId === clientId))
+    (!clientId || projectMap.get(task.projectId)?.clientId === clientId));
+  const scoped = selectedTasks.filter((task) => task.due)
     .sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
   const filtered = scoped.filter((task) => !category || task.category === category);
   const monthTasks = filtered.filter((task) => task.due.startsWith(month));
   const counts = scoped.filter((task) => task.due.startsWith(month));
   const upcoming = filtered.filter((task) => task.due >= today && task.status !== "Done").slice(0, 5);
-  const tasksByDay = new Map<string, Task[]>();
-  for (const task of filtered) {
-    const day = tasksByDay.get(task.due) ?? [];
-    day.push(task);
-    tasksByDay.set(task.due, day);
+  const calendarItems: CalendarItem[] = filtered.map((task) => ({ task, date: task.due, kind: "deadline" }));
+  if (!category || category === "Content") {
+    for (const task of selectedTasks) {
+      if (task.plannedPublishDate) calendarItems.push({ task, date: task.plannedPublishDate, kind: "publish" });
+    }
+  }
+  calendarItems.sort((a, b) => a.date.localeCompare(b.date) || a.task.title.localeCompare(b.task.title));
+  const itemsByDay = new Map<string, CalendarItem[]>();
+  for (const item of calendarItems) {
+    const day = itemsByDay.get(item.date) ?? [];
+    day.push(item);
+    itemsByDay.set(item.date, day);
   }
 
   const title = formatMonth.format(date(selected));
@@ -100,6 +109,7 @@ function CalendarWorkspace({ today, initialClient }: { today: string; initialCli
     return project ? [clientMap.get(project.clientId), project.name].filter(Boolean).join(" / ") : "Project";
   };
   const openTask = (task: Task) => setEntries({ task });
+  const articleLink = (task: Task) => `/content/article?workspace=${active.id}&task=${task.id}`;
 
   function taskLink(task: Task, className: string, children: React.ReactNode) {
     return editable ? <button className={className} type="button" onClick={() => openTask(task)}>{children}</button>
@@ -117,6 +127,18 @@ function CalendarWorkspace({ today, initialClient }: { today: string; initialCli
         <td><Badge value={task.status} /></td>
       </tr>;
     })}</Table>;
+  }
+
+  function calendarTable(items: CalendarItem[]) {
+    if (!items.length) return <Empty>No calendar items in this view.</Empty>;
+    return <Table columns={["Item", "Client / Project", "Date", "Type", "Status"]}>{items.map(({ task, date, kind }) =>
+      <tr key={`${task.id}:${kind}`}>
+        <td>{kind === "publish" ? <Link href={articleLink(task)}>{task.title.replace(/^SEO brief: /, "")}</Link> : taskLink(task, "text-button", task.title)}</td>
+        <td>{projectLabel(task)}</td>
+        <td><time dateTime={date}>{displayDate(date)}</time></td>
+        <td>{kind === "publish" ? "Planned publication" : `${task.category} deadline`}</td>
+        <td>{kind === "publish" ? "Planned" : <Badge value={task.status} />}</td>
+      </tr>)}</Table>;
   }
 
   return <div className="calendar-layout">
@@ -141,21 +163,23 @@ function CalendarWorkspace({ today, initialClient }: { today: string; initialCli
           </div>
           <ul className="cal-legend" aria-label="Item types">{taskCategories.map((type) => <li key={type} data-category={type}><i />{type}</li>)}</ul>
         </div>
-        {view === "Day" || view === "Agenda" ? table(view === "Day" ? (tasksByDay.get(selected) ?? []) : monthTasks)
+        {view === "Day" || view === "Agenda" ? calendarTable(view === "Day" ? (itemsByDay.get(selected) ?? []) : calendarItems.filter((item) => item.date.startsWith(month)))
           : <div className="cal-grid-scroll"><div className="cal-grid" data-view={view}>
             {weekdays.map((day) => <div className="cal-weekday" key={day}>{day}</div>)}
             {days.map((day) => {
-              const dayTasks = tasksByDay.get(day) ?? [];
+              const dayItems = itemsByDay.get(day) ?? [];
               return <div className="cal-day" key={day} data-outside={!day.startsWith(month)} data-today={day === today} data-selected={day === selected}>
                 <button className="cal-day-number" aria-label={`Show ${displayDate(day)}`} aria-current={day === today ? "date" : undefined}
                   onClick={() => { setSelected(day); setView("Day"); }}>{Number(day.slice(-2))}</button>
-                {(view === "Month" ? dayTasks.slice(0, 2) : dayTasks).map((task) => {
+                {(view === "Month" ? dayItems.slice(0, 2) : dayItems).map(({ task, kind }) => {
                   const Icon = categories[task.category];
-                  return <div key={task.id} className="cal-slot" data-category={task.category}>
-                    {taskLink(task, "cal-slot-button", <><Icon size={14} aria-hidden="true" /><span>{task.title}</span></>)}
+                  return <div key={`${task.id}:${kind}`} className="cal-slot" data-category={task.category}>
+                    {kind === "publish" ? <Link className="cal-slot-button" href={articleLink(task)} title="Planned publication">
+                      <FileText size={14} aria-hidden="true" /><span>Publish plan · {task.title.replace(/^SEO brief: /, "")}</span>
+                    </Link> : taskLink(task, "cal-slot-button", <><Icon size={14} aria-hidden="true" /><span>{task.title}</span></>)}
                   </div>;
                 })}
-                {view === "Month" && dayTasks.length > 2 && <button className="cal-more" onClick={() => { setSelected(day); setView("Day"); }}>+{dayTasks.length - 2} more</button>}
+                {view === "Month" && dayItems.length > 2 && <button className="cal-more" onClick={() => { setSelected(day); setView("Day"); }}>+{dayItems.length - 2} more</button>}
               </div>;
             })}
           </div></div>}

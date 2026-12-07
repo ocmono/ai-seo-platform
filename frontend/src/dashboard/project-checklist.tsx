@@ -11,6 +11,8 @@ import type { EngineResult } from "@contracts/engines";
 import type { Project, Task } from "@contracts/workspace";
 import type { ProjectAudit } from "./project-dashboard";
 import { DailyProjectChecklist } from "./daily-project-checklist";
+import { WeeklyAuditSchedule } from "./weekly-audit-schedule";
+import type { ProjectAuditSchedule } from "@api/modules/integrations/audit-schedules";
 
 function ChecklistStep({ title, Icon, run, action, unavailable, canRun }: {
   title: string;
@@ -55,13 +57,15 @@ function ChecklistStep({ title, Icon, run, action, unavailable, canRun }: {
   </li>;
 }
 
-export function ProjectChecklist({ project, workspace, audits, canRun, today, scheduled }: {
+export function ProjectChecklist({ project, workspace, audits, canRun, today, scheduled, auditSchedule, canSchedule }: {
   project: Project;
   workspace: string;
   audits: ProjectAudit[];
   canRun: boolean;
   today: string;
   scheduled: Task[];
+  auditSchedule: ProjectAuditSchedule | null;
+  canSchedule: boolean;
 }) {
   const pageSpeedRuns = audits.filter((run) => !run.sourceAuditId && run.model !== "seo-audit");
   const completed = pageSpeedRuns.find(({ status }) => status === "Completed");
@@ -76,6 +80,7 @@ export function ProjectChecklist({ project, workspace, audits, canRun, today, sc
   return <>
     <AuditRefresh pending={audits.some(({ status }) => status === "Queued" || status === "Running")} />
     <DailyProjectChecklist projectId={project.id} today={today} scheduled={scheduled} audits={audits} auditsComplete={auditsComplete}
+      scheduledActions={<WeeklyAuditSchedule workspace={workspace} project={project.id} schedule={auditSchedule} canSchedule={canSchedule} />}
       actions={<Link href={`/seo?project=${project.id}#audit-history-title`}>Audit history →</Link>}>
       {auditSteps.map(({ title, strategy, Icon, audit }) =>
         <ChecklistStep key={strategy} title={title} Icon={Icon} run={audit} canRun={canRun} unavailable={!project.url ? "Add a website URL in project details." : undefined}
