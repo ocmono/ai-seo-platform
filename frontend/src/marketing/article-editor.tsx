@@ -3,9 +3,9 @@
 import Link from "next/link";
 import Markdown from "react-markdown";
 import { ArrowLeft, ArrowRight, Check, Eye, Link2 } from "lucide-react";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { updateArticle, type getArticle } from "@/app/(workspace)/content/article-actions";
+import { findArticleKeywords, suggestArticleKeywords, updateArticle, type getArticle } from "@/app/(workspace)/content/article-actions";
 import { displayDate } from "@contracts/workspace";
 import "./article-editor.css";
 
@@ -37,6 +37,12 @@ function ArticleForm({ workspace, task, result }: { workspace: string; task: str
   const currentDue = brief.due ?? "";
   const [mode, setMode] = useState<"write" | "markdown" | "preview">("write");
   const [openBrief, setOpenBrief] = useState(false);
+  const [showOptimizer, setShowOptimizer] = useState(false);
+  const [keywords, setKeywords] = useState("");
+  const [suggestion, setSuggestion] = useState<{ source: string; body?: string; error: string }>();
+  const [optimizing, startOptimization] = useTransition();
+  const [findingKeywords, startFindingKeywords] = useTransition();
+  const [keywordError, setKeywordError] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
   const title = /^#\s+(.+)$/m.exec(body)?.[1] ?? brief.topic;
   const editable = canEdit && (article?.status === "Draft" || article?.status === "Changes requested");
@@ -53,6 +59,44 @@ function ArticleForm({ workspace, task, result }: { workspace: string; task: str
   ];
   const passed = checks.filter((check) => check.passed).length;
   const score = Math.round(100 * passed / checks.length);
+
+  function keywordRequest() {
+    const form = new FormData();
+    form.set("workspace", workspace);
+    form.set("task", task);
+    form.set("version", String(article?.version ?? ""));
+    form.set("body", body);
+    return form;
+  }
+
+  function loadKeywordSuggestions() {
+    const form = keywordRequest();
+    setKeywordError("");
+    startFindingKeywords(async () => {
+      try {
+        const result = await findArticleKeywords(form);
+        if (result.keywords) {
+          setKeywords(result.keywords.join(", "));
+          setSuggestion(undefined);
+        } else setKeywordError(result.error);
+      } catch {
+        setKeywordError("Couldn’t reach the server. Try again.");
+      }
+    });
+  }
+
+  function suggestEdits() {
+    const form = keywordRequest();
+    form.set("keywords", keywords);
+    setSuggestion(undefined);
+    startOptimization(async () => {
+      try {
+        setSuggestion({ source: body, ...await suggestArticleKeywords(form) });
+      } catch {
+        setSuggestion({ source: body, error: "Couldn’t reach the server. Try again." });
+      }
+    });
+  }
 
   function format(before: string, after = "") {
     const start = editor.current?.selectionStart ?? body.length;
@@ -80,6 +124,8 @@ function ArticleForm({ workspace, task, result }: { workspace: string; task: str
         {article?.body && <button type="button" className="button secondary" aria-pressed={mode === "preview"} onClick={() => setMode(mode === "preview" ? "write" : "preview")}><Eye size={16} /> Preview</button>}
         {canEdit && (!article || article.status === "Failed") && <button className="button" name="action" value="generate" disabled={pending}>{pending ? "Queuing…" : "Generate article draft"}</button>}
         {editable && <>
+          <button type="button" className="button secondary" aria-expanded={showOptimizer}
+            onClick={() => setShowOptimizer(!showOptimizer)}>Optimize with keywords</button>
           <button className="button secondary" name="action" value="save" disabled={pending}>Save draft</button>
           <button className="button" name="action" value="submit" disabled={pending || !reviewer}>Submit for review <ArrowRight size={15} /></button>
         </>}
@@ -96,6 +142,42 @@ function ArticleForm({ workspace, task, result }: { workspace: string; task: str
     {article?.error && <p className="error" role="alert">{article.error}</p>}
     {notice.error && <p className="error" role="alert">{notice.error}</p>}
     {notice.message && <p role="status">{notice.message}</p>}
+    {editable && showOptimizer && <section className="article-card" aria-label="Optimize with keywords">
+      <div className="article-card-body">
+        <label>Target keywords<input value={keywords} onChange={(event) => {
+          setKeywords(event.target.value);
+          setSuggestion(undefined);
+        }} disabled={findingKeywords || optimizing}
+          maxLength={500} placeholder="Enter up to 10 keywords, separated by commas" /></label>
+        <p>Claude suggests relevant phrases from the draft. You can edit them before requesting changes.</p>
+        <div className="article-buttons">
+          <button type="button" className="button secondary" disabled={pending || optimizing || findingKeywords || !body.trim()}
+            onClick={loadKeywordSuggestions}>{findingKeywords ? "Finding keywords…" : "Suggest keywords"}</button>
+          <button type="button" className="button" disabled={pending || optimizing || findingKeywords || !keywords.trim() || !body.trim()}
+            onClick={suggestEdits}>{optimizing ? "Optimizing…" : "Suggest edits"}</button>
+        </div>
+        {keywordError && <p role="alert">{keywordError}</p>}
+        {suggestion?.error && <p role="alert">{suggestion.error}</p>}
+        {suggestion?.body && <>
+          <div className="article-keyword-preview">
+            <section><h3>Current draft</h3><Markdown skipHtml>{suggestion.source}</Markdown></section>
+            <section><h3>Suggested draft</h3><Markdown skipHtml>{suggestion.body}</Markdown></section>
+          </div>
+          {body !== suggestion.source && <p role="status">The draft changed. Generate a new suggestion before applying.</p>}
+          <div className="article-buttons">
+            <button type="button" className="button" disabled={pending || body !== suggestion.source} onClick={() => {
+              if (!suggestion.body || body !== suggestion.source) return;
+              setBody(suggestion.body);
+              setSuggestion(undefined);
+              setShowOptimizer(false);
+              setMode("write");
+            }}>Apply to draft</button>
+            <button type="button" className="button secondary" onClick={() => setSuggestion(undefined)}>Discard suggestion</button>
+          </div>
+          <p>After applying, select Save draft to keep the edits.</p>
+        </>}
+      </div>
+    </section>}
     <div className="article-layout">
       <section className="article-card article-document" aria-label="Article document">
         {article?.body ? <>

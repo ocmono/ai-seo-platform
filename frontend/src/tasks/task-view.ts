@@ -1,6 +1,6 @@
 import type { Task } from "@contracts/workspace";
 
-export function isOpenTask(task: Task) {
+export function isOpenTask(task: Pick<Task, "status">) {
   return task.status !== "Done";
 }
 

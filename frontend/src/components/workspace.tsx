@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bell, BookOpen, Building2, CalendarDays, Check, CircleHelp, ClipboardList, FileText, FolderClosed, Image, Layers, LayoutDashboard, Megaphone, Plus, Search, Settings, Users } from "lucide-react";
+import { BarChart3, BookOpen, Building2, CalendarDays, Check, CircleHelp, ClipboardList, FileText, FolderClosed, Image, Layers, LayoutDashboard, Megaphone, Plus, Search, Settings, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/app/(workspace)/actions";
 import { RecordForm } from "@/components/records";
+import { ReviewNotifications } from "@/components/review-notifications";
 import { OrganizationDialog } from "@/organizations/organization-dialog";
 import { WorkspaceSwitcher } from "@/organizations/workspace-switcher";
 import { marketingModules, servicePackagesEnabled, type MarketingModule, type ScopeChoices, type WorkspaceScope } from "@contracts/workspace-scope";
@@ -169,12 +170,8 @@ function WorkspaceHeader({ user, active, workspaces, data, platformAdmin, scope,
         <button type="button" role="menuitem" onClick={() => { setPanel(""); setRequestId(crypto.randomUUID()); }}>New organization</button>
       </div>}
     </div>
-    <div className="header-slot">
-      <button className="header-icon" type="button" aria-label="Notifications" aria-expanded={panel === "alerts"} onClick={() => toggle("alerts")}>
-        <Bell aria-hidden="true" /><span className="header-dot" aria-hidden="true" />
-      </button>
-      {panel === "alerts" && <div className="header-menu header-note" role="status"><p>No new notifications.</p></div>}
-    </div>
+    <ReviewNotifications key={`${user.id}:${active.id}:${scope.clientId}:${scope.projectId}`} workspace={active.id}
+      open={panel === "alerts"} toggle={() => toggle("alerts")} close={() => setPanel("")} />
     <div className="header-slot">
       <button className="header-icon" type="button" aria-label="Help" aria-expanded={panel === "help"} onClick={() => toggle("help")}>
         <CircleHelp aria-hidden="true" />

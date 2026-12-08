@@ -128,7 +128,17 @@ async function main() {
         processedBrief = await processContentBrief();
         processedArticle = await processContentArticle();
       } finally { activeJob = false; }
-      if (!job && !processedBrief && !processedArticle) await redis.blpop(auditQueue, 2);
+      if (!job && !processedBrief && !processedArticle) {
+        if (redis.status === "ready") {
+          try {
+            await redis.blpop(auditQueue, 2);
+          } catch {
+            await delay(2000);
+          }
+        } else {
+          await delay(2000);
+        }
+      }
     } catch (error) {
       if (redis.status === "end" || redis.status === "close") redis = auditRedis();
       else console.error("Audit worker operation failed:", error instanceof Error ? error.name : "Unknown error");

@@ -4,7 +4,7 @@ import { InputError } from "@api/shared/validators/input";
 import { resolveOrganization } from "@api/tenancy/permissions";
 import { lockPolicy } from "@api/tenancy/policies";
 import { requireProjectModule } from "@api/tenancy/workspace-scope";
-import { generateArticleDraft } from "@engines/claude-seo";
+import { generateArticleDraft } from "@engines/claude-blog";
 
 type ArticleJob = RowDataPacket & { workspace_id: string; task_id: string; author_id: string; version: number };
 

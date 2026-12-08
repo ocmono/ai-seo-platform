@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
+import { Plus } from "lucide-react";
 import { updateClientProfile } from "@/app/(workspace)/clients/actions";
 import { Badge, Empty, Table } from "@/components/records";
 import { useWorkspace } from "@/lib/organization-context";
@@ -25,18 +26,25 @@ export type ClientDetailData = {
   since: string | null;
 };
 
-function ProfileForm({ id, operation, children, label = "Save changes" }: {
-  id: string; operation: string; children?: ReactNode; label?: string;
+function ProfileForm({ id, operation, children, label = "Save changes", close }: {
+  id: string; operation: string; children?: ReactNode; label?: string; close?: () => void;
 }) {
   const { active } = useWorkspace();
-  const [result, submit, pending] = useActionState(updateClientProfile, { error: "" });
+  const [result, submit, pending] = useActionState(async (previous: Awaited<ReturnType<typeof updateClientProfile>>, form: FormData) => {
+    const next = await updateClientProfile(previous, form);
+    if (!next.error) close?.();
+    return next;
+  }, { error: "" });
   return <form className="stack-form client-form" action={submit}>
     <input type="hidden" name="workspace" value={active.id} />
     <input type="hidden" name="client" value={id} />
     <input type="hidden" name="operation" value={operation} />
     {children}
-    <div><button className={operation === "archive" ? "button danger" : "button"} disabled={pending}>{pending ? "Saving…" : label}</button></div>
     {result.error ? <p className="error" role="alert">{result.error}</p> : "message" in result && <p role="status">{result.message}</p>}
+    <div className={close ? "dialog-actions" : undefined}>
+      {close && <button type="button" className="button secondary" onClick={close} disabled={pending}>Cancel</button>}
+      <button className={operation === "archive" ? "button danger" : "button"} disabled={pending}>{pending ? "Saving…" : label}</button>
+    </div>
   </form>;
 }
 
@@ -57,6 +65,7 @@ export function ClientSections({ tab, client, projects, detail, archive }: {
 }) {
   const { active, tasks } = useWorkspace();
   const router = useRouter();
+  const [addingContact, setAddingContact] = useState(false);
   const canWrite = active.role !== "Viewer";
   const projectIds = new Set(projects.map(({ id }) => id));
   const clientTasks = tasks.filter((task) => projectIds.has(task.projectId));
@@ -82,9 +91,11 @@ export function ClientSections({ tab, client, projects, detail, archive }: {
             <input type="hidden" name="contact" value={contact.id} />
           </ProfileForm></details>
         </details>)}
-        <details className="client-contact"><summary>Add contact</summary>
-          <ProfileForm id={client.id} operation="contact" label="Add contact"><ContactFields /></ProfileForm>
-        </details>
+        {addingContact && <dialog className="dialog" aria-labelledby="add-contact-heading"
+          ref={(element) => { if (element && !element.open) element.showModal(); }} onClose={() => setAddingContact(false)}>
+          <h2 id="add-contact-heading">Add contact</h2>
+          <ProfileForm id={client.id} operation="contact" label="Add contact" close={() => setAddingContact(false)}><ContactFields /></ProfileForm>
+        </dialog>}
       </div> : <Empty>Contact details are available to workspace Admins and Editors.</Empty>;
       break;
     case "services":
@@ -142,7 +153,12 @@ export function ClientSections({ tab, client, projects, detail, archive }: {
       break;
   }
   return <section className="panel integration client-section">
-    <h2>{clientTabs.find(([key]) => key === tab)?.[1]}</h2>
+    <div className={tab === "contacts" && canWrite ? "client-contacts-heading" : undefined}>
+      <h2>{clientTabs.find(([key]) => key === tab)?.[1]}</h2>
+      {tab === "contacts" && canWrite && <button type="button" className="button" onClick={() => setAddingContact(true)}>
+        <Plus size={16} aria-hidden="true" /> Add contact
+      </button>}
+    </div>
     {content}
     {archiveDialog}
   </section>;

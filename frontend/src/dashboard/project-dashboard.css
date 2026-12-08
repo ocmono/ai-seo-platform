@@ -34,30 +34,29 @@
 .project-dashboard-tile li { padding: 5px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .project-dashboard-tile li:last-child { border-bottom: 0; }
 .project-checklist-row { display: flex; align-items: center; gap: 10px; }
-.project-checklist-row label { display: flex; flex: 1; flex-direction: row; align-items: center; gap: 8px; }
-.project-checklist-row:has(.project-checklist-copy) label { flex: 0 0 auto; }
 .project-checklist-copy { flex: 1; }
-.project-checklist-row input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 16px; margin: 0; accent-color: var(--accent); }
-.project-checklist-row .button { min-width: 64px; justify-content: center; }
+.project-check-tick { display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px; padding: 0; border: 1px dashed #c3d2e7; border-radius: 50%; background: white; color: #426080; cursor: pointer; }
+.project-check-tick svg { width: 13px; height: 13px; }
+.project-check-tick[data-complete="true"] { border: 1px solid #15964b; background: #15964b; color: white; }
+.project-check-tick:not(:disabled):hover { box-shadow: 0 0 0 4px #e3edf9; }
+.project-check-tick[data-complete="true"]:not(:disabled):hover { box-shadow: 0 0 0 4px #e4f4e9; }
+.project-check-tick:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.project-check-tick:disabled { cursor: default; opacity: .7; }
 .project-checklist-layout { display: grid; grid-template-columns: minmax(0, 2.45fr) minmax(250px, 1fr); gap: 10px; }
-.project-checklist-card header { flex-wrap: wrap; }
 .project-checklist-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
 .project-checklist-tabs button { padding: 7px 12px; border-bottom: 2px solid transparent; font-size: 12px; font-weight: 600; color: var(--muted); }
 .project-checklist-tabs button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); }
 .project-checklist-count { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #e7eeff; color: var(--accent); font-size: 11px; line-height: 16px; }
 .project-checklist-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.project-checklist-progress { display: grid; gap: 4px; }
-.project-checklist-progress progress { width: 100%; height: 7px; margin: 0; accent-color: var(--accent); }
 .project-checklist-card > ul > li, .project-checklist-card > div > ul > li { padding: 6px 8px; }
 .project-checklist-card li.project-checklist-job[data-busy="true"] { background: #edf3ff; border: 1px solid #bcd3ff; border-radius: 8px; }
-.project-checklist-row label { font-weight: 600; }
 .project-checklist-copy { display: grid; gap: 2px; min-width: 0; }
 .project-checklist-copy small, .project-checklist-copy strong { font-weight: 650; }
 .project-checklist-copy small { color: var(--muted); font-weight: 500; }
-.project-checklist-row label svg { width: 29px; height: 29px; padding: 6px; flex: 0 0 auto; border-radius: 8px; background: #eaf0ff; color: var(--accent); }
-.project-checklist-row label svg[data-tone="amber"] { background: #fff4e5; color: #e09a2b; }
-.project-checklist-row label svg[data-tone="purple"] { background: #f3eaff; color: #7a45d6; }
-.project-checklist-row label svg[data-tone="red"] { background: #ffecee; color: #e11d48; }
+.project-check-kind { width: 32px; height: 32px; padding: 8px; flex: 0 0 auto; border-radius: 8px; color: var(--accent); background: #edf3ff; }
+.project-check-kind[data-tone="amber"] { color: #a65d0a; background: #fff4e5; }
+.project-check-kind[data-tone="purple"] { color: #7a45d6; background: #f3eaff; }
+.project-check-kind[data-tone="red"] { color: #c8234b; background: #ffecee; }
 .project-checklist-job > :is(p, div):not(.project-checklist-row) { padding-inline-start: 61px; }
 .project-checklist-job .button { min-height: 31px; padding: 4px 10px; }
 .project-audit-card { gap: 10px; }
@@ -134,19 +133,41 @@
 .project-dashboard-metric small[data-good="true"] { color: #15915a; }
 .project-checklist-layout { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); align-items: stretch; gap: 20px; }
 .project-checklist-card { height: 100%; padding: 0; gap: 0; }
+.project-checklist-card > header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 14px 16px; }
+.project-checklist-heading { display: flex; align-items: flex-start; gap: 10px; }
+.project-checklist-heading > span { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 8px; background: #edf3ff; color: var(--accent); }
+.project-checklist-heading svg { width: 16px; height: 16px; }
+.project-checklist-card > header h2 { margin: 0; }
+.project-checklist-card > header p { margin: 4px 0 0; color: var(--muted); }
+.project-checklist-actions { justify-content: flex-end; }
+.project-checklist-actions > .button { display: inline-flex; gap: 7px; align-items: center; min-height: 36px; }
 .project-checklist-card > .project-checklist-panel { padding: 4px 0 12px; }
 .project-checklist-card > .project-checklist-panel > li { padding: 10px 20px; }
 .project-checklist-empty { flex: 1; margin: 0; padding: 16px 20px 18px; }
 .project-checklist-card > header, .project-audit-card > header { padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .project-checklist-card > .project-checklist-tabs { padding-inline: 20px; }
 .project-checklist-card > .project-checklist-tabs button { min-height: 44px; }
-.project-checklist-progress { display: flex; align-items: center; gap: 8px; }
-.project-checklist-progress progress { width: clamp(55px, 8vw, 120px); accent-color: #16a34a; }
-.project-checklist-group { display: flex; justify-content: space-between; gap: 8px; padding: 12px 20px 2px; color: var(--muted); font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .035em; }
-.project-checklist-card > div > ul > li { padding: 9px 20px; }
+.project-checklist-progress { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding-inline-start: 40px; }
+.project-checklist-progress progress { width: min(54%, 260px); height: 6px; margin: 0; accent-color: #139949; }
+.project-checklist-progress strong { color: var(--ink); }
+@media (max-width: 600px) {
+  .project-checklist-card > header { grid-template-columns: minmax(0, 1fr); }
+  .project-checklist-progress { padding-inline-start: 0; }
+}
+.project-checklist-group { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 20px; background: #f7f9fb; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .035em; }
+.project-checklist-group progress { width: 60px; height: 4px; accent-color: #15964b; }
+.project-checklist-group .button { display: inline-flex; align-items: center; gap: 5px; margin-inline-start: auto; min-height: 28px; padding: 3px 10px; font-size: 12px; text-transform: none; }
+.project-checklist-card > div > ul > li { padding: 12px 20px; }
+.project-checklist-card .project-checklist-row { min-height: 39px; }
+.project-checklist-card .project-checklist-copy { font-size: 14px; font-weight: 650; }
+.project-checklist-card .project-checklist-copy small { font-size: 13px; }
+.project-checklist-card .project-checklist-row > .status { margin-inline-start: auto; white-space: nowrap; }
+.project-checklist-card .project-check-run { width: 84px; flex: 0 0 84px; white-space: nowrap; }
+.project-check-score { color: #138345; }
+.project-checklist-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.project-checklist-footer span { display: inline-flex; align-items: center; gap: 6px; }
+.project-checklist-footer button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
 .project-checklist-card > div > ul + .project-checklist-group { border-top: 1px solid var(--line); }
-.project-checklist-row label { font-weight: 550; }
-.project-checklist-row input[type="checkbox"]:checked:disabled { accent-color: #16a34a; }
 .project-checklist-job > div.project-checklist-row { padding-inline-start: 0; }
 .project-checklist-job .button { min-width: 74px; min-height: 29px; font-size: 12px; }
 .project-audit-card { padding: 0; gap: 16px; }

@@ -291,3 +291,16 @@ CREATE TABLE IF NOT EXISTS content_articles (
   INDEX content_article_queue (status, created_at),
   FOREIGN KEY (workspace_id, task_id) REFERENCES tasks(workspace_id, id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;
+
+CREATE TABLE IF NOT EXISTS article_review_notifications (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  workspace_id CHAR(36) NOT NULL,
+  task_id CHAR(36) NOT NULL,
+  recipient_id CHAR(36) NOT NULL,
+  event ENUM('review_requested','review_resubmitted','changes_requested','approved') NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  read_at DATETIME(3) NULL,
+  INDEX article_review_inbox (workspace_id, recipient_id, read_at, created_at),
+  FOREIGN KEY (workspace_id, task_id) REFERENCES content_articles(workspace_id, task_id) ON DELETE CASCADE,
+  FOREIGN KEY (workspace_id, recipient_id) REFERENCES members(workspace_id, user_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci;

@@ -1,26 +1,25 @@
 import { Suspense } from "react";
-import { Activity, CircleAlert, ClipboardCheck, Gauge, KeyRound, Play, Sparkles } from "lucide-react";
 import { SeoAudit } from "@/admin/integrations/integrations";
-import { SearchConsoleReport } from "@/marketing/search-console";
 import { SeoFilters } from "@/marketing/seo-filters";
 import { ModuleUnavailable } from "@/marketing/module-access";
-import { Badge, PageHeading, Table } from "@/components/records";
-import { TaskList } from "@/tasks/tasks";
+import { Badge, PageHeading } from "@/components/records";
 import { AuditRefresh } from "@/marketing/audit-refresh";
 import { AuditAction, FindingTaskAction } from "@/marketing/audit-action";
 import { FullSeoReportButton } from "./full-report-button";
-import { InPageLink } from "@/app/(workspace)/seo/in-page-link";
 import Link from "next/link";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CrawlabilityReport } from "./crawlability-report";
-import { AuditScorecard, splitAuditReport } from "./audit-scorecard";
+import { splitAuditReport } from "./audit-scorecard";
+import { SeoOverviewSnapshot } from "./seo-overview-snapshot";
+import { PagedTable } from "./paged-table";
 import { currentUser, skipLocalEmailVerification } from "@api/identity/authentication/session";
 import { loadWorkspace } from "@api/tenancy/repository";
 import { transaction } from "@api/core/database/pool";
 import { resolveOrganization } from "@api/tenancy/permissions";
 import type { RowDataPacket } from "mysql2/promise";
 import type { SeoFinding, SeoRecommendation } from "@contracts/engines";
+import { displayDate } from "@contracts/workspace";
 import "./seo-overview.css";
 
 export const metadata = { title: "SEO" };
@@ -80,23 +79,28 @@ async function SeoOverview({ searchParams }: { searchParams: PageProps<"/seo">["
   const configured = workspace.data.engines.aiProvider === "Anthropic" && workspace.data.engines.aiModel;
   const completed = measured.filter((run) => !run.source_audit_id && run.status === "Completed");
   const latest = completed[0];
+  const verificationRows = latest ? await transaction(async (connection) => {
+    await resolveOrganization(connection, user.id, workspace.active.id, "read");
+    const [rows] = await connection.execute<(RowDataPacket & { verification_task_id: string; id: string; status: string; verification_result: string | null })[]>(
+      `SELECT verification_task_id, id, status, verification_result FROM seo_audit_runs
+       WHERE workspace_id = ? AND project_id = ? AND verification_source_id = ? AND verification_task_id IS NOT NULL
+       ORDER BY created_at DESC, id DESC`,
+      [workspace.active.id, latest.project_id, latest.id],
+    );
+    return rows;
+  }) : [];
+  const latestVerification = new Map<string, (typeof verificationRows)[number]>();
+  for (const run of verificationRows) {
+    if (!latestVerification.has(run.verification_task_id)) latestVerification.set(run.verification_task_id, run);
+  }
   const trend = latest ? completed.filter((run) => run.strategy === latest.strategy && run.project_id === latest.project_id && run.score !== null).slice(0, 8).reverse() : [];
   const tasks = workspace.data.tasks.filter((task) => task.category === "SEO" && (!project || task.projectId === project.id));
-  const cards = [
-    { label: "Lighthouse SEO score", value: latest?.score == null ? "—" : `${latest.score}/100`, Icon: Gauge, tone: "green" },
-    { label: "Latest audit findings", value: latest?.findings.length ?? "—", Icon: CircleAlert, tone: "red" },
-    { label: "Tracked keywords", value: "—", Icon: KeyRound, tone: "blue" },
-    { label: "Recent completed audits", value: completed.length, Icon: Activity, tone: "purple" },
-    { label: "SEO tasks", value: tasks.length, Icon: ClipboardCheck, tone: "purple" },
-  ];
   return <div className="seo-overview">
     <AuditRefresh pending={runs.some((run) => run.finished_at === null)} />
-    <PageHeading title="SEO Overview" description="Track site audits, issues, and recommendations to improve organic search."
-      action={<SeoFilters projects={projects.map(({ id, name, url }) => ({ id, name, url }))} project={project?.id ?? ""} days={days} />} />
-    <div className="seo-metrics">{cards.map(({ label, value, Icon, tone }) => <section className="panel seo-metric" key={label}>
-      <span data-tone={tone}><Icon size={19} aria-hidden="true" /></span><div><p>{label}</p><strong>{value}</strong></div>
-    </section>)}</div>
-    <section className="panel seo-tile seo-report-card" id="full-seo-report" aria-labelledby="full-seo-report-title">
+    <PageHeading title="SEO overview" description={`${selected?.url ? selected.url.replace(/^https?:\/\//, "") : "All projects"}${savedReport?.finished_at ? ` · Last full audit ${timestamp.format(new Date(savedReport.finished_at.replace(" ", "T") + "Z"))} UTC` : ""}${latest?.finished_at ? ` · Last Lighthouse check ${timestamp.format(new Date(latest.finished_at.replace(" ", "T") + "Z"))} UTC` : ""}`}
+      action={<div className="seo-header-actions"><SeoFilters projects={projects.map(({ id, name, url }) => ({ id, name, url }))} project={project?.id ?? ""} days={days} /><Link className="button secondary" href={selected ? `/reports?project=${selected.id}` : "/reports"}>Open reports</Link>{canWrite && <details className="seo-header-audit"><summary className="button">▶ Run audit</summary><SeoAudit key={selected?.id ?? ""} projectId={selected?.id} /></details>}</div>} />
+    <SeoOverviewSnapshot report={reportBody} latest={latest} runs={runs} tasks={tasks} projectId={selected?.id} projectUrl={selected?.url} days={days} canWrite={canWrite} workspace={workspace.active.id} openTaskCount={tasks.filter((task) => task.status !== "Done").length}
+      reportPanel={<section className="panel seo-tile seo-report-card" id="full-seo-report" aria-labelledby="full-seo-report-title">
       <div className="seo-tile-heading">
         <div><h2 id="full-seo-report-title">Full SEO report</h2>
           <p>{selected?.url ? `Claude SEO audit for ${selected.url}` : "Select a project with a public website to run the full report."}</p>
@@ -111,7 +115,6 @@ async function SeoOverview({ searchParams }: { searchParams: PageProps<"/seo">["
       {fullReport?.error && <p className="error" role="alert">{fullReport.error}</p>}
       {reportBusy && <p>Claude SEO is auditing this website. Results will appear here when the run finishes.</p>}
       {savedReport ? <>
-        <AuditScorecard report={reportBody} />
         <CrawlabilityReport report={reportBody} history={runs.filter((run) => run.project_id === savedReport.project_id
           && run.claude_model === "seo-audit" && run.status === "Completed" && run.report)} />
         <details className="seo-report-reader" key={savedReport.id}>
@@ -125,33 +128,24 @@ async function SeoOverview({ searchParams }: { searchParams: PageProps<"/seo">["
         </details>}
         </details>
       </> : !reportBusy && !fullReport?.error && <p>No full SEO report for this view yet.</p>}
-    </section>
-    <div className="seo-dashboard-layout">
-      <div className="seo-dashboard-main">
-        <section className="panel seo-tile">
-          <div className="seo-tile-heading"><div><h2>Lighthouse SEO trend</h2><p>{latest ? `${latest.project_name} · ${latest.strategy}` : "Scores from completed PageSpeed audits"}</p></div>
-            <InPageLink target="audit-history-title">View history</InPageLink></div>
-          {trend.length ? <div className="seo-trend">{trend.map((run) => <div key={run.id}>
-            <strong>{run.score}/100</strong><div className="seo-trend-track" aria-hidden="true"><span style={{ height: `${run.score}%` }} /></div>
-            <small>{run.finished_at?.slice(0, 10)}</small>
-          </div>)}</div> : <div className="empty">Run a PageSpeed audit to see scores here.</div>}
-        </section>
-        <div className="seo-dashboard-pair">
-          <section className="panel seo-tile" id="seo-findings"><div className="seo-tile-heading"><div><h2>Recent audit issues</h2><p>Findings from the latest completed PageSpeed audit</p></div></div>
-            {latest?.findings.length ? <Table columns={["Finding", "Score", "Task"]}>{latest.findings.map((finding) => {
+    </section>}
+      followUp={<section className="panel seo-tile" id="seo-findings"><div className="seo-tile-heading"><div><h2>Lighthouse finding follow-up</h2><p>Findings from the latest completed PageSpeed audit</p></div></div>
+            {latest?.findings.length ? <PagedTable columns={["Finding", "Score", "Task"]} label="Lighthouse finding pages" wrapClass="table-scroll">{latest.findings.map((finding) => {
               const task = workspace.data.tasks.find(({ id }) => id === finding.taskId);
+              const verification = task ? latestVerification.get(task.id) : undefined;
               return <tr key={finding.id}><td>{finding.title}</td><td>{finding.score}/100</td><td>
-                {task ? <><Link href={`/tasks?task=${task.id}#seo-verification-title`}>{task.status === "Done" ? "View fix verification" : "View task"}</Link> <Badge value={task.status} /></>
+                {task ? <div className="seo-finding-followup">
+                  <Link href={`/tasks?task=${task.id}#seo-verification-title`}>{task.title}</Link>
+                  <span>Assignee: {task.assignee || "Unassigned"} · Due: {task.due ? displayDate(task.due) : "No due date"}</span>
+                  <span>Status: <Badge value={task.status} /></span>
+                  <span>Verification: {verification ? <><Badge value={verification.verification_result ?? verification.status} /> <Link href={`/seo?project=${latest.project_id}&days=0&audit=${verification.id}#audit-${verification.id}`}>Follow-up audit</Link></> : "Not run"}</span>
+                </div>
                   : canWrite ? <FindingTaskAction key={latest.id} workspace={workspace.active.id} audit={latest.id} finding={finding.id} /> : "—"}
               </td></tr>;
-            })}</Table>
+            })}</PagedTable>
               : <p>{latest ? "PageSpeed returned no failed checks." : "No audit findings yet."}</p>}
-          </section>
-          <section className="panel seo-tile"><div className="seo-tile-heading"><div><h2>Organic performance & rankings</h2><p>Clicks, impressions, and keyword positions</p></div></div>
-            <SearchConsoleReport key={`${selected?.id ?? ""}:${days}`} project={selected?.id} days={days} />
-          </section>
-        </div>
-    <section className="panel seo-tile" aria-labelledby="claude-analysis-title">
+          </section>}
+      recommendations={<section className="panel seo-tile" aria-labelledby="claude-analysis-title">
       <div className="seo-tile-heading"><div><h2 id="claude-analysis-title">AI recommendations</h2>
         <p>Review recommendations based on a completed PageSpeed audit’s Lighthouse SEO findings.</p></div></div>
       {canWrite && !configured && <p>Select an Anthropic model in <Link href="/settings/ai-providers">AI Providers</Link> to run an analysis.</p>}
@@ -167,12 +161,10 @@ async function SeoOverview({ searchParams }: { searchParams: PageProps<"/seo">["
           {item.taskId ? <p>SEO task created</p> : canWrite && <AuditAction workspace={workspace.active.id} audit={analysis.id} recommendation={index} />}
         </article>)}
       </div>}
-    </section>
-    <section className="panel seo-tile" aria-labelledby="audit-history-title">
-    <div className="seo-tile-heading"><div><h2 id="audit-history-title">SEO audit history</h2><p>PageSpeed audits and Claude analyses, with active runs first</p></div></div>
-    {runs.length === 0 ? <p>No audits saved yet.</p> : <div className="table-scroll"><table>
-      <thead><tr><th scope="col">Project and result</th><th scope="col">Device</th><th scope="col">Status</th><th scope="col">Lighthouse SEO</th><th scope="col">Finished (UTC)</th></tr></thead>
-      <tbody>{runs.map((run) => <tr key={run.id} id={`audit-${run.id}`}>
+    </section>}
+      history={<section className="panel seo-tile">
+    <div className="seo-tile-heading"><div><h2 id="audit-history-heading">SEO audit history</h2><p>{runs.length} runs in this view. PageSpeed audits and Claude analyses, with active runs first.</p></div></div>
+    {runs.length === 0 ? <p>No audits saved yet.</p> : <PagedTable key={auditId ?? "history"} columns={["Project and result", "Device", "Status", "Lighthouse SEO", "Finished (UTC)"]} label="Audit history pages" focusId={auditId ? `audit-${auditId}` : undefined} wrapClass="table-scroll">{runs.map((run) => <tr key={run.id} id={`audit-${run.id}`}>
         <td><details open={run.id === auditId || undefined}><summary>{run.project_name} · {run.verification_task_id ? "Fix verification" : run.claude_model === "seo-audit" ? "Full SEO report" : run.source_audit_id ? "Claude analysis" : "PageSpeed"}</summary><p>{run.url}</p>
           {run.verification_task_id && <p><Link href={`/tasks?task=${run.verification_task_id}#seo-verification-title`}>View linked task</Link>
             {run.verification_result && <> · {run.verification_result}</>}</p>}
@@ -190,50 +182,8 @@ async function SeoOverview({ searchParams }: { searchParams: PageProps<"/seo">["
         <td>{run.claude_model === "seo-audit" ? "Full site" : run.strategy === "mobile" ? "Mobile" : "Desktop"}</td><td>{run.status}</td>
         <td>{run.score === null ? "—" : `${run.score}/100`}</td>
         <td>{run.finished_at ? timestamp.format(new Date(run.finished_at.replace(" ", "T") + "Z")) : "—"}</td>
-      </tr>)}</tbody>
-    </table></div>}
-    </section>
-    <section className="panel seo-tile" id="seo-tasks"><div className="seo-tile-heading"><h2>SEO tasks</h2></div><TaskList tasks={tasks} /></section>
-      </div>
-      <aside className="panel seo-tile seo-dashboard-side">
-        <section><h2>Needs attention</h2><p>{latest ? `${latest.findings.length} findings in the latest audit` : "No completed audit in this view."}</p>
-          {latest?.findings.length ? <ul>{latest.findings.slice(0, 3).map((finding) => <li key={finding.id}>{finding.title}</li>)}</ul> : null}
-          <InPageLink target="seo-findings">View findings</InPageLink>
-        </section>
-        <section className="seo-action-groups"><h2>SEO Actions</h2>
-          <h3>Audit &amp; diagnose</h3>
-          {canWrite && <details className="seo-audit-disclosure">
-            <summary className="button secondary"><Play size={15} aria-hidden="true" />Quick check</summary>
-            <SeoAudit key={selected?.id ?? ""} projectId={selected?.id} />
-          </details>}
-          <div className="seo-quick-actions">
-            <InPageLink className="button secondary" target="full-seo-report">Full SEO audit</InPageLink>
-            <InPageLink className="button secondary" target="claude-analysis-title"><Sparkles size={15} aria-hidden="true" />AI recommendations</InPageLink>
-          </div>
-          <h3>Search data &amp; reports</h3>
-          <div className="seo-quick-actions">
-            <Link className="button secondary" href={selected ? `/reports?project=${selected.id}` : "/reports"}>Open reports</Link>
-            <Link className="button secondary" href="/settings/integrations">Integrations</Link>
-          </div>
-          <details className="seo-action-roadmap">
-            <summary>Planned actions</summary>
-            <dl>
-              <div><dt>Audit &amp; diagnose</dt><dd>Single-page audit, technical SEO, change comparison</dd></div>
-              <div><dt>Site structure &amp; assets</dt><dd>Sitemap, structured data, images, language targeting</dd></div>
-              <div><dt>Content &amp; search strategy</dt><dd>Content review, briefs, keyword groups, competitor pages</dd></div>
-              <div><dt>AI search &amp; agent readiness</dt><dd>AI visibility, agent readiness</dd></div>
-              <div><dt>Local &amp; ecommerce</dt><dd>Local SEO, Maps visibility, store audit</dd></div>
-              <div><dt>Search data &amp; reports</dt><dd>Indexing status, backlinks, analytics, report exports</dd></div>
-              <div><dt>Engine settings</dt><dd>Runtime readiness, extension setup</dd></div>
-            </dl>
-          </details>
-        </section>
-        <section><h2>Recent activity</h2>{runs.length ? <ul>{runs.slice(0, 5).map((run) => <li key={run.id}>
-          <strong>{run.claude_model === "seo-audit" ? "Full SEO report" : run.source_audit_id ? "Claude analysis" : "PageSpeed audit"}</strong>
-          <p>{run.project_name} · <Badge value={run.status} /></p>
-        </li>)}</ul> : <p>No audit activity yet.</p>}</section>
-      </aside>
-    </div>
+      </tr>)}</PagedTable>}
+    </section>} />
   </div>;
 }
 

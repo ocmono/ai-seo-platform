@@ -1,5 +1,7 @@
 .article-workspace { display: grid; gap: 18px; color: var(--ink, #101a31); }
 .article-back { display: inline-flex; align-items: center; gap: 7px; justify-self: start; color: #526780; font-size: 14px; }
+.article-keyword-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.article-keyword-preview section { max-height: 24rem; overflow: auto; border: 1px solid #dfe4ec; border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
 .article-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .article-top h1 { font-size: clamp(21px, 2vw, 24px); line-height: 1.25; margin: 0 0 9px; }
 .article-meta, .article-buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

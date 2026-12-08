@@ -74,6 +74,33 @@ p { color: var(--muted); }
 .header-menu button:hover, .header-menu-item:hover { background: #f4f7fc; }
 .header-note { width: 240px; padding: 12px; }
 .header-note p { color: var(--muted); }
+.notification-trigger { position: relative; }
+.notification-panel {
+  position: fixed;
+  inset: auto var(--workspace-gutter) auto auto;
+  width: min(344px, calc(100% - 2 * var(--workspace-gutter)));
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 4px 8px #11234b0a, 0 16px 32px #11234b1a;
+}
+.notification-heading { margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.notification-message { margin: 0; padding: 16px; color: var(--muted); }
+.notification-empty { display: grid; justify-items: center; gap: 10px; padding: 24px 16px 26px; text-align: center; }
+.notification-empty-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #eef4ff; color: #2563eb; }
+.notification-empty-icon svg { width: 19px; height: 19px; }
+.notification-empty p { margin: 0; color: var(--muted); font-size: 13px; }
+.notification-panel ul { display: grid; gap: 4px; max-height: min(420px, 60vh); margin: 0; padding: 6px; overflow-y: auto; list-style: none; }
+.notification-panel button { display: grid; gap: 4px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: left; overflow-wrap: anywhere; }
+.notification-panel button:hover { background: #f4f7fc; }
+.notification-panel time { color: var(--muted); }
+.notification-panel button[data-unread="true"] { background: #eef4ff; }
+.notification-panel button > span, .notification-panel time { font-size: 12px; font-weight: 400; }
+.notification-unread { margin-left: 8px; color: #1d4ed8; font-size: 11px; }
 .header-account { padding: 8px 10px 6px; }
 .header-account small { display: block; color: var(--muted); font-weight: 500; margin-top: 2px; }
 .workspace-popover { position: absolute; top: calc(100% + 8px); right: 0; width: min(260px, 80vw); padding: 13px; z-index: 4; box-shadow: 0 12px 30px #11234b26; }

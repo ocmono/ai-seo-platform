@@ -5,11 +5,13 @@ import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { transaction } from "@api/core/database/pool";
 import { sendWordpressDraft, wordpressEditorUrl, wordpressTarget } from "@api/gateways/wordpress";
 import { requireUser } from "@api/identity/authentication/session";
+import { notifyArticleReview } from "@api/modules/article-review-notifications";
 import { wakeAuditWorker } from "@api/modules/integrations/audit-queue";
 import { actionError, choice, dueDate, InputError, recordId, text } from "@api/shared/validators/input";
 import { resolveOrganization } from "@api/tenancy/permissions";
 import { lockPolicy, reserveEngineRequest } from "@api/tenancy/policies";
 import { requireProjectModule } from "@api/tenancy/workspace-scope";
+import { optimizeArticleKeywords, researchArticleKeywords } from "@engines/claude-seo";
 
 type Article = {
   author_id: string; reviewer_id: string | null;
@@ -56,6 +58,51 @@ export async function getArticle(workspace: string, task: string) {
       };
       return { brief, article, canEdit, canReview, reviewers, wordpress };
     });
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+async function prepareArticleKeywordRequest(form: FormData) {
+  const user = await requireUser();
+  const workspace = recordId(form, "workspace");
+  const task = recordId(form, "task");
+  const body = text(form, "body", "Article draft", 20000);
+  const topic = await transaction(async (db) => {
+    const context = await resolveOrganization(db, user.id, workspace, "write");
+    const brief = await sourceBrief(db, workspace, task, user.id);
+    const article = await readArticle(db, workspace, task, true);
+    if (!article || !["Draft", "Changes requested"].includes(article.status) ||
+      (context.role !== "Admin" && article.author_id !== user.id)) throw new InputError("This article is unavailable for editing.");
+    if (String(article.version) !== form.get("version")) throw new InputError("The article changed. Refresh before trying again.");
+    const policy = await lockPolicy(db, workspace);
+    if (!policy.aiEnabled) throw new InputError("Enable AI in Organization settings before optimizing an article.");
+    await reserveEngineRequest(db, context, policy);
+    return brief.topic;
+  });
+  return { body, topic };
+}
+
+export async function findArticleKeywords(form: FormData): Promise<{ error: string; keywords?: string[] }> {
+  try {
+    const result = await researchArticleKeywords(await prepareArticleKeywordRequest(form));
+    if (!result.ok) throw new InputError(result.error.code === "provider_error"
+      ? "Claude couldn't suggest keywords. Check the Claude CLI connection and try again." : result.error.message);
+    return { error: "", keywords: result.result };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function suggestArticleKeywords(form: FormData): Promise<{ error: string; body?: string }> {
+  try {
+    const keywords = [...new Set(text(form, "keywords", "Keywords", 500).split(",").map((word) => word.trim()).filter(Boolean))];
+    if (!keywords.length || keywords.length > 10) throw new InputError("Enter 1 to 10 comma-separated keywords.");
+    const { body } = await prepareArticleKeywordRequest(form);
+    const result = await optimizeArticleKeywords({ body, keywords });
+    if (!result.ok) throw new InputError(result.error.code === "provider_error"
+      ? "Claude couldn't optimize the draft. Check the Claude CLI connection and try again." : result.error.message);
+    return { error: "", body: result.result };
   } catch (error) {
     return actionError(error);
   }
@@ -110,6 +157,7 @@ export async function updateArticle(_: { error: string; message?: string }, form
         const note = text(form, "note", "Review note", 2000, action === "request-changes");
         await db.execute("UPDATE content_articles SET status = ?, review_note = ?, version = version + 1 WHERE workspace_id = ? AND task_id = ?",
           [action === "approve" ? "Approved" : "Changes requested", note, workspace, task]);
+        await notifyArticleReview(db, workspace, task, article.author_id, action === "approve" ? "approved" : "changes_requested");
         return;
       }
       if (!canEdit || !["Draft", "Changes requested"].includes(article.status)) throw new InputError("This article is unavailable for editing.");
@@ -128,6 +176,7 @@ export async function updateArticle(_: { error: string; message?: string }, form
       if (!member) throw new InputError("Choose an active admin or editor to review the article.");
       await db.execute("UPDATE content_articles SET body = ?, meta_title = ?, meta_description = ?, url_slug = ?, reviewer_id = ?, status = 'In review', review_note = '', submitted_at = UTC_TIMESTAMP(3), version = version + 1 WHERE workspace_id = ? AND task_id = ?",
         [body, metaTitle, metaDescription, slug, reviewer, workspace, task]);
+      await notifyArticleReview(db, workspace, task, reviewer, article.status === "Changes requested" ? "review_resubmitted" : "review_requested");
     });
     if (action === "generate") await wakeAuditWorker();
     refresh();

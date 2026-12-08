@@ -14,6 +14,9 @@
 .client-stack, .client-knowledge { display: grid; gap: 12px; }
 .client-contact { border: 1px solid var(--line); padding: 10px; border-radius: 8px; }
 .client-contact summary { cursor: pointer; }
+.client-contacts-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.client-contacts-heading h2 { margin: 0; }
+.client-contacts-heading .button { display: inline-flex; align-items: center; gap: 6px; }
 .client-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .metrics.client-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); }
 
